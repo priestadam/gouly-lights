@@ -17,6 +17,10 @@
   "requirements": [
     "tinytuya>=1.15.0"
   ],
-  "version": "0.3.0",
-  "issue_tracker": "https://github.com/priestadam/gouly-lights/issues"
+  "version": "0.4.0",
+  "issue_tracker": "https://github.com/priestadam/gouly-lights/issues",
+  "after_dependencies": [
+    "frontend",
+    "http"
+  ]
 }

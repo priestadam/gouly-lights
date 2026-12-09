@@ -23,6 +23,9 @@ Wi-Fi traffic.
   - Pac-Man green
   - Christmas vintage, Red/green/white fade, Star white, Star red/green/white, Pixel chase green/red
 - A **Pattern** dropdown and a **Speed** slider (1-10) per controller
+- A colour picker on the light (one colour on every pixel, including the warm white channel)
+- A **pattern maker card** for dashboards, with a live preview: `type: custom:gouly-pattern-card`, `entity: light.your_lights`
+  (or `entities:` for several). Build the slots, pick an effect and speed, try it on the lights, and save it by name.
 - Your own patterns, with the `gouly_lights.set_pattern` action, saved by name so they show up as effects
 - State (on/off, brightness) read back from the controller, also when changed from the app
 

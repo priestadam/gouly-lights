@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import ipaddress
+import json
+from pathlib import Path
 
 from homeassistant.components import network
 from homeassistant.config_entries import ConfigEntry
@@ -30,10 +32,30 @@ type GoulyLightsConfigEntry = ConfigEntry[GoulyLightsConnection]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 
+CARD_URL = "/gouly_lights/gouly-pattern-card.js"
+CARD_PATH = Path(__file__).parent / "www" / "gouly-pattern-card.js"
+
+
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     await async_get_library(hass)
     async_register_services(hass)
+    await _async_register_card(hass)
     return True
+
+
+async def _async_register_card(hass: HomeAssistant) -> None:
+    """Serve the pattern maker card and load it on every dashboard."""
+    if getattr(hass, "http", None) is None or "frontend" not in hass.config.components:
+        return
+    from homeassistant.components.frontend import add_extra_js_url
+    from homeassistant.components.http import StaticPathConfig
+
+    manifest = await hass.async_add_executor_job(
+        (Path(__file__).parent / "manifest.json").read_text
+    )
+    version = json.loads(manifest).get("version", "0")
+    await hass.http.async_register_static_paths([StaticPathConfig(CARD_URL, str(CARD_PATH), False)])
+    add_extra_js_url(hass, f"{CARD_URL}?v={version}")
 
 
 async def async_get_scan_networks(hass: HomeAssistant) -> list[ipaddress.IPv4Network]:

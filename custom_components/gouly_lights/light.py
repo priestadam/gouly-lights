@@ -9,6 +9,7 @@ from typing import Any
 from homeassistant.components.light import (
     ATTR_BRIGHTNESS,
     ATTR_EFFECT,
+    ATTR_RGBW_COLOR,
     ColorMode,
     LightEntity,
     LightEntityFeature,
@@ -41,8 +42,8 @@ class GoulyLight(LightEntity, RestoreEntity):
     _attr_has_entity_name = True
     _attr_name = None
     _attr_should_poll = False
-    _attr_color_mode = ColorMode.BRIGHTNESS
-    _attr_supported_color_modes = {ColorMode.BRIGHTNESS}
+    _attr_color_mode = ColorMode.RGBW
+    _attr_supported_color_modes = {ColorMode.RGBW}
     _attr_supported_features = LightEntityFeature.EFFECT
 
     def __init__(self, entry: GoulyLightsConfigEntry, library: PatternLibrary) -> None:
@@ -73,8 +74,11 @@ class GoulyLight(LightEntity, RestoreEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
+        pattern = self._pattern
         return {
             "speed": self.speed,
+            "pattern_effect": _effect_name(pattern.effect) if pattern else None,
+            "pattern_colours": [list(c) for c in pattern.colours] if pattern else None,
             "last_report": self._connection.last_report,
             "last_frame": self._connection.last_frame,
         }
@@ -106,9 +110,17 @@ class GoulyLight(LightEntity, RestoreEntity):
         if self.hass is not None:
             self.async_write_ha_state()
 
+    @property
+    def rgbw_color(self) -> tuple[int, int, int, int] | None:
+        """The first colour of the current pattern."""
+        if self._pattern is None:
+            return None
+        return tuple(self._pattern.colours[0])  # type: ignore[return-value]
+
     async def async_turn_on(self, **kwargs: Any) -> None:
         brightness = kwargs.get(ATTR_BRIGHTNESS)
         effect = kwargs.get(ATTR_EFFECT)
+        rgbw = kwargs.get(ATTR_RGBW_COLOR)
 
         if not self.is_on:
             self._connection.set_power(True)
@@ -118,6 +130,9 @@ class GoulyLight(LightEntity, RestoreEntity):
             if pattern is None:
                 raise ValueError(f"Unknown pattern: {effect}")
             self.apply_pattern(pattern, effect, brightness)
+        elif rgbw is not None:
+            # One colour on every pixel.
+            self.apply_pattern(protocol.Pattern((tuple(int(c) for c in rgbw),)), None, brightness)
         elif brightness is not None:
             if self._pattern is None:
                 self._pattern = self._library.get(DEFAULT_PATTERN)
@@ -158,3 +173,10 @@ class GoulyLight(LightEntity, RestoreEntity):
         self.async_write_ha_state()
         for listener in list(self._connection.pattern_listeners):
             listener()
+
+
+def _effect_name(effect: int) -> str:
+    for name, value in protocol.EFFECTS.items():
+        if value == effect:
+            return name
+    return str(effect)
