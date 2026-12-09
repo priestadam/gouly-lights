@@ -96,5 +96,12 @@
         }
       }
     }
+  },
+  "entity": {
+    "select": {
+      "pattern": {
+        "name": "Pattern"
+      }
+    }
   }
 }
