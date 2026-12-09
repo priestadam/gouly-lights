@@ -124,3 +124,47 @@ async def test_pattern_select(hass):
         assert hass.states.get("select.back_pattern").state == "Warm 1 on 1 off"
         assert hass.states.get("light.back").attributes["effect"] == "Warm 1 on 1 off"
         assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_speed_number(hass):
+    from custom_components.gouly_lights.connection import GoulyLightsConnection
+
+    entry = MockConfigEntry(
+        domain=DOMAIN, title="Back", unique_id="dev4",
+        data={"host": "192.0.2.1", "device_id": "dev4", "local_key": "0123456789abcdef", "protocol_version": 3.5},
+    )
+    entry.add_to_hass(hass)
+
+    def fake_start(self):
+        self.available = True
+        self.is_on = True
+        self.brightness = 255
+
+    with patch.object(GoulyLightsConnection, "start", fake_start), patch(
+        "custom_components.gouly_lights.async_get_scan_networks", return_value=[]
+    ), patch.object(GoulyLightsConnection, "_queue"), patch.object(
+        GoulyLightsConnection, "send_frames"
+    ) as send:
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        await hass.services.async_call(
+            "light", "turn_on", {"entity_id": "light.back", "effect": "Pac-Man green"}, blocking=True
+        )
+        await hass.async_block_till_done()
+        assert hass.states.get("number.back_speed").state == "8"
+        await hass.services.async_call(
+            "number", "set_value", {"entity_id": "number.back_speed", "value": 1}, blocking=True
+        )
+        await hass.async_block_till_done()
+        assert send.call_args[0][0][1][3] == 1
+        assert hass.states.get("number.back_speed").state == "1"
+        assert hass.states.get("light.back").attributes["effect"] == "Pac-Man green"
+
+        await hass.services.async_call(
+            DOMAIN, "set_pattern",
+            {"entity_id": "light.back", "colours": [[255, 0, 0, 0], [0, 0, 0, 255]], "effect": "chase", "speed": 7},
+            blocking=True,
+        )
+        frame = send.call_args[0][0][1]
+        assert frame[2] == protocol.EFFECT_CHASE and frame[3] == 7 and frame[5] == 4
+        assert await hass.config_entries.async_unload(entry.entry_id)

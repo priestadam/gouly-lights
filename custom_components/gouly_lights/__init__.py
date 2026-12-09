@@ -23,7 +23,7 @@ from .discovery import discover, networks_for_addresses
 from .patterns import async_get_library
 from .services import async_register_services
 
-PLATFORMS: list[Platform] = [Platform.LIGHT, Platform.SELECT]
+PLATFORMS: list[Platform] = [Platform.LIGHT, Platform.NUMBER, Platform.SELECT]
 
 type GoulyLightsConfigEntry = ConfigEntry[GoulyLightsConnection]
 

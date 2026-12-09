@@ -20,7 +20,9 @@ Wi-Fi traffic.
   - Warm white, all
   - Warm 2 on 2 off
   - Warm 1 on 1 off
-  - Pac-Man green (the app's animated effect)
+  - Pac-Man green
+  - Christmas vintage, Red/green/white fade, Star white, Star red/green/white, Pixel chase green/red
+- A **Pattern** dropdown and a **Speed** slider (1-10) per controller
 - Your own patterns, with the `gouly_lights.set_pattern` action, saved by name so they show up as effects
 - State (on/off, brightness) read back from the controller, also when changed from the app
 
@@ -49,6 +51,17 @@ data:
   save_as: Warm standard
 ```
 
+Animated patterns take `effect` (`static`, `fade`, `star` or `chase`) and `speed` (1-10):
+
+```yaml
+action: gouly_lights.set_pattern
+data:
+  entity_id: light.backyard_lights
+  effect: chase
+  speed: 6
+  colours: [[255, 0, 0, 0], [0, 255, 0, 0]]
+```
+
 ## Protocol notes
 
 Commands go to Tuya DP 101 as base64. Every frame is `AA <cmd> ... <crc>`, where crc is
@@ -58,10 +71,10 @@ CRC-8/MAXIM over all bytes before it. The controller answers with `BB` frames.
 |---|---|
 | `AA FC 00×8 crc` | State query. Reply `BB FC <on> <brightness> ...` |
 | `AA F1 01 00×7 crc` | Sent before a pattern |
-| `AA F6 <effect> <mode> 00 <flags> <brightness> <N> <4 params> <N × RGBW> crc` | Pattern. Effect `01` static, `0B` Pac-Man |
+| `AA F6 <effect> <speed> 00 <flags> <brightness> <N> <4 params> <N × RGBW> crc` | Pattern. Effect `01` static, `03` fade, `08` star, `0B` chase (Pac-Man uses params `00 08 00 00`). Speed 1-10. Flags `04` for chase |
 | `AA E5 00×8 crc` | Sent after a pattern |
 
-Still unknown: the `mode` byte (04, 05, 08 seen), the rest of the `BB FC` report, the `AA EE` /
+Still unknown: the effect params, the rest of the `BB FC` report (byte 4 echoes the speed), the `AA EE` /
 `AA EF` time frames, and other effect numbers. The light's `last_report` and `last_frame`
 attributes and the `gouly_lights.send_frame` action are there to help decode them. Turn on debug
 logging for `custom_components.gouly_lights` to see every frame sent and received.

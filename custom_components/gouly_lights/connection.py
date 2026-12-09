@@ -63,6 +63,10 @@ class GoulyLightsConnection:
         # Latest known state, so entities added after the first report still see it.
         self.is_on: bool | None = None
         self.brightness: int | None = None
+        # The light entity, once added, so other entities can reach its current pattern.
+        self.light: object | None = None
+        # Called (in the event loop) when the light sends a new pattern.
+        self.pattern_listeners: list[Callable[[], None]] = []
 
     # Public API (thread safe) --------------------------------------------------------
 

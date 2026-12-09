@@ -62,9 +62,17 @@
           "name": "Save as",
           "description": "Save under this name so it shows in the light's effects."
         },
-        "mode": {
-          "name": "Mode byte",
-          "description": "Advanced. Byte 3 of the pattern frame; the app used 4 or 5 for static patterns."
+        "effect": {
+          "name": "Effect",
+          "description": "static, fade, star or chase."
+        },
+        "speed": {
+          "name": "Speed",
+          "description": "1 (slowest) to 10 (fastest). Static patterns ignore it."
+        },
+        "params": {
+          "name": "Effect settings",
+          "description": "Advanced: 4 bytes as hex. Pac-Man uses 00 08 00 00."
         }
       }
     },
@@ -101,6 +109,11 @@
     "select": {
       "pattern": {
         "name": "Pattern"
+      }
+    },
+    "number": {
+      "speed": {
+        "name": "Speed"
       }
     }
   }

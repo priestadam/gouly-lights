@@ -31,7 +31,21 @@ CMD_APPLY = 0xE5
 SHORT_LEN = 11
 
 EFFECT_STATIC = 0x01
-EFFECT_PACMAN = 0x0B
+EFFECT_FADE = 0x03
+EFFECT_STAR = 0x08
+EFFECT_CHASE = 0x0B
+EFFECT_PACMAN = EFFECT_CHASE
+
+# Effect names for the set_pattern action.
+EFFECTS: dict[str, int] = {
+    "static": EFFECT_STATIC,
+    "fade": EFFECT_FADE,
+    "star": EFFECT_STAR,
+    "chase": EFFECT_CHASE,
+}
+
+SPEED_MIN = 1
+SPEED_MAX = 10
 
 RGBW = tuple[int, int, int, int]
 
@@ -93,16 +107,16 @@ def pattern_frame(
     colours: list[RGBW],
     *,
     effect: int = EFFECT_STATIC,
-    mode: int = 0x04,
+    speed: int = 0x04,
     flags: int = 0x00,
     brightness: int = 255,
     params: bytes = b"\x00\x00\x00\x00",
 ) -> bytes:
-    """AA F6 <effect> <mode> 00 <flags> <brightness> <N> <4 params> <N x RGBW> <crc>.
+    """AA F6 <effect> <speed> 00 <flags> <brightness> <N> <4 params> <N x RGBW> <crc>.
 
-    `mode` was 04 for "2 on 2 off", 05 for "1 on 1 off" and 08 for Pac-Man in the app's
-    frames; its meaning is still unknown. `flags` was 04 for Pac-Man, 00 for static.
-    Warm white is the W channel only.
+    `speed` is 1-10 (the app's 10%-100%); static patterns ignore it. `flags` was 04 for
+    chase effects, 00 otherwise. The 4 params are effect settings (Pac-Man 00 08 00 00,
+    star 60 6c 67 0b in one capture). Warm white is the W channel only.
     """
     if not 1 <= len(colours) <= 255:
         raise ValueError("a pattern needs 1-255 colours")
@@ -113,7 +127,7 @@ def pattern_frame(
             HEADER,
             CMD_PATTERN,
             _byte(effect, "effect"),
-            _byte(mode, "mode"),
+            _byte(speed, "speed"),
             0x00,
             _byte(flags, "flags"),
             _byte(brightness, "brightness"),
@@ -134,7 +148,7 @@ class Pattern:
 
     colours: tuple[RGBW, ...]
     effect: int = EFFECT_STATIC
-    mode: int = 0x04
+    speed: int = 0x04
     flags: int = 0x00
     params: bytes = b"\x00\x00\x00\x00"
 
@@ -145,7 +159,7 @@ class Pattern:
             pattern_frame(
                 list(self.colours),
                 effect=self.effect,
-                mode=self.mode,
+                speed=self.speed,
                 flags=self.flags,
                 brightness=brightness,
                 params=self.params,
@@ -168,7 +182,7 @@ class Pattern:
         return cls(
             colours=colours,  # type: ignore[arg-type]
             effect=frame[2],
-            mode=frame[3],
+            speed=frame[3],
             flags=frame[5],
             params=bytes(frame[8:12]),
         )
@@ -183,13 +197,34 @@ PATTERNS: dict[str, Pattern] = {
     "Warm standard (1 bright, 3 dim)": Pattern((W100, W10, W10, W10)),
     "Warm white, all": Pattern((W100,)),
     "Warm 2 on 2 off": Pattern((W100, W100, OFF, OFF)),
-    "Warm 1 on 1 off": Pattern((W100, OFF), mode=0x05),
+    "Warm 1 on 1 off": Pattern((W100, OFF), speed=0x05),
     "Pac-Man green": Pattern(
         ((0, 255, 0, 0), (71, 168, 131, 0), (0, 201, 46, 0)),
-        effect=EFFECT_PACMAN,
-        mode=0x08,
+        effect=EFFECT_CHASE,
+        speed=0x08,
         flags=0x04,
         params=b"\x00\x08\x00\x00",
+    ),
+    "Christmas vintage": Pattern(
+        ((255, 163, 0, 0), (0, 127, 0, 0), (17, 93, 255, 0), (255, 7, 0, 0)), speed=0x09
+    ),
+    "Red/green/white fade": Pattern(
+        ((255, 0, 0, 0), (0, 255, 0, 0), (255, 255, 255, 255)), effect=EFFECT_FADE, speed=0x07
+    ),
+    "Star white": Pattern(
+        ((255, 255, 255, 0),) * 4,
+        effect=EFFECT_STAR,
+        speed=0x0A,
+        params=b"\x60\x6c\x67\x0b",
+    ),
+    "Star red/green/white": Pattern(
+        ((0, 254, 0, 0), (255, 0, 0, 0), (255, 255, 255, 255)), effect=EFFECT_STAR, speed=0x09
+    ),
+    "Pixel chase green/red": Pattern(
+        ((0, 255, 0, 0),) * 2 + ((255, 0, 0, 0),) * 4,
+        effect=EFFECT_CHASE,
+        speed=0x09,
+        flags=0x04,
     ),
 }
 

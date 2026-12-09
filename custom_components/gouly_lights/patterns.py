@@ -64,7 +64,7 @@ def _to_dict(pattern: protocol.Pattern) -> dict:
     return {
         "colours": [list(c) for c in pattern.colours],
         "effect": pattern.effect,
-        "mode": pattern.mode,
+        "speed": pattern.speed,
         "flags": pattern.flags,
         "params": pattern.params.hex(),
     }
@@ -74,7 +74,7 @@ def _from_dict(item: dict) -> protocol.Pattern:
     return protocol.Pattern(
         colours=tuple(tuple(int(v) for v in c) for c in item["colours"]),  # type: ignore[misc]
         effect=int(item.get("effect", protocol.EFFECT_STATIC)),
-        mode=int(item.get("mode", 4)),
+        speed=int(item.get("speed", item.get("mode", 4))),
         flags=int(item.get("flags", 0)),
         params=bytes.fromhex(item.get("params", "00000000")),
     )

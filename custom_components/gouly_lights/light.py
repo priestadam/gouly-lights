@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import dataclasses
 from typing import Any
 
 from homeassistant.components.light import (
@@ -60,6 +61,7 @@ class GoulyLight(LightEntity, RestoreEntity):
         self._attr_effect = None
         # The pattern HA last sent; brightness changes re-send it at the new level.
         self._pattern: protocol.Pattern | None = None
+        entry.runtime_data.light = self
 
     @property
     def available(self) -> bool:
@@ -72,6 +74,7 @@ class GoulyLight(LightEntity, RestoreEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         return {
+            "speed": self.speed,
             "last_report": self._connection.last_report,
             "last_frame": self._connection.last_frame,
         }
@@ -129,6 +132,18 @@ class GoulyLight(LightEntity, RestoreEntity):
         self._attr_is_on = False
         self.async_write_ha_state()
 
+    @property
+    def speed(self) -> int | None:
+        return self._pattern.speed if self._pattern is not None else None
+
+    @callback
+    def set_speed(self, speed: int) -> None:
+        """Re-send the current pattern at a new speed."""
+        if self._pattern is None:
+            return
+        pattern = dataclasses.replace(self._pattern, speed=int(speed))
+        self.apply_pattern(pattern, self._attr_effect)
+
     @callback
     def apply_pattern(
         self, pattern: protocol.Pattern, name: str | None, brightness: int | None = None
@@ -141,3 +156,5 @@ class GoulyLight(LightEntity, RestoreEntity):
         self._attr_brightness = brightness
         self._connection.send_frames(pattern.frames(brightness))
         self.async_write_ha_state()
+        for listener in list(self._connection.pattern_listeners):
+            listener()
