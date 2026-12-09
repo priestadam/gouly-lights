@@ -60,6 +60,9 @@ class GoulyLightsConnection:
         # The last report from the controller, kept as hex for diagnostics/decoding.
         self.last_report: str | None = None
         self.last_frame: str | None = None
+        # Latest known state, so entities added after the first report still see it.
+        self.is_on: bool | None = None
+        self.brightness: int | None = None
 
     # Public API (thread safe) --------------------------------------------------------
 
@@ -234,6 +237,10 @@ class GoulyLightsConnection:
         update = protocol.parse_dps(dps)
         if update.report is not None:
             self.last_report = update.report.hex(" ")
+        if update.is_on is not None:
+            self.is_on = update.is_on
+        if update.brightness is not None:
+            self.brightness = update.brightness
         if update:
             self._notify(update)
 

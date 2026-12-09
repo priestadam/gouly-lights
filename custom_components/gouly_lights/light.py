@@ -82,7 +82,11 @@ class GoulyLight(LightEntity, RestoreEntity):
             if name and (pattern := self._library.get(name)) is not None:
                 self._attr_effect = name
                 self._pattern = pattern
+        self._attr_is_on = self._connection.is_on
+        self._attr_brightness = self._connection.brightness
         self.async_on_remove(self._connection.add_listener(self._on_update))
+        # Ask again in case the first report came before this entity existed.
+        self._connection.request_state()
         self.async_on_remove(self._library.add_listener(self.async_write_ha_state))
 
     def _on_update(self, update: protocol.StateUpdate | None) -> None:
