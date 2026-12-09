@@ -4,11 +4,10 @@ from __future__ import annotations
 
 from homeassistant.components.number import NumberEntity, NumberMode
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import GoulyLightsConfigEntry, protocol
-from .const import CONF_DEVICE_ID, DOMAIN
+from .const import CONF_DEVICE_ID, DOMAIN, device_info
 
 
 async def async_setup_entry(
@@ -33,7 +32,7 @@ class SpeedNumber(NumberEntity):
         self._connection = entry.runtime_data
         device_id = entry.data[CONF_DEVICE_ID]
         self._attr_unique_id = f"{device_id}_speed"
-        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, device_id)})
+        self._attr_device_info = device_info(entry)
 
     @property
     def available(self) -> bool:

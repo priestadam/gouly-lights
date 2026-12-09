@@ -12,3 +12,15 @@ CONF_DEVICE = "device"
 
 DEFAULT_PROTOCOL_VERSION = 3.5
 DEFAULT_NAME = "Gouly Lights"
+
+
+def device_info(entry) -> "DeviceInfo":
+    """The same full device info for every entity, so whichever is added first names the device."""
+    from homeassistant.helpers.device_registry import DeviceInfo
+
+    return DeviceInfo(
+        identifiers={(DOMAIN, entry.data[CONF_DEVICE_ID])},
+        name=entry.title,
+        manufacturer=MANUFACTURER,
+        model=MODEL,
+    )

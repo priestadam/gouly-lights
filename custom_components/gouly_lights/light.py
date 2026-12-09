@@ -95,6 +95,8 @@ class GoulyLight(LightEntity, RestoreEntity):
         # Ask again in case the first report came before this entity existed.
         self._connection.request_state()
         self.async_on_remove(self._library.add_listener(self.async_write_ha_state))
+        for listener in list(self._connection.pattern_listeners):
+            listener()
 
     def _on_update(self, update: protocol.StateUpdate | None) -> None:
         """Called from the connection thread."""
