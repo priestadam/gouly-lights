@@ -70,7 +70,11 @@ class GoulyLight(LightEntity, RestoreEntity):
 
     @property
     def effect_list(self) -> list[str]:
-        return self._library.names
+        names = self._library.names
+        # A library pattern isn't in the list (there are hundreds); show it while it plays.
+        if self._attr_effect and self._attr_effect not in names:
+            return [*names, self._attr_effect]
+        return names
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:

@@ -201,3 +201,49 @@ async def test_rgbw_colour(hass):
         assert state.attributes["pattern_colours"] == [[255, 0, 0, 40]]
         assert state.attributes["pattern_effect"] == "static"
         assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_library_folders(hass, tmp_path):
+    import json as _json
+    from custom_components.gouly_lights.connection import GoulyLightsConnection
+    from tests.test_library import LIBRARY
+
+    hass.config.config_dir = str(tmp_path)
+    (tmp_path / "gouly_presets.json").write_text(_json.dumps(LIBRARY))
+    entry = MockConfigEntry(
+        domain=DOMAIN, title="Back", unique_id="dev6",
+        data={"host": "192.0.2.1", "device_id": "dev6", "local_key": "0123456789abcdef", "protocol_version": 3.5},
+    )
+    entry.add_to_hass(hass)
+
+    def fake_start(self):
+        self.available = True
+        self.is_on = True
+        self.brightness = 255
+
+    with patch.object(GoulyLightsConnection, "start", fake_start), patch(
+        "custom_components.gouly_lights.async_get_scan_networks", return_value=[]
+    ), patch.object(GoulyLightsConnection, "_queue"), patch.object(
+        GoulyLightsConnection, "send_frames"
+    ) as send:
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        folder = hass.states.get("select.back_pattern_folder")
+        assert folder.state == "Gouly Lights"
+        assert folder.attributes["options"] == ["Gouly Lights", "Architectural WW", "Edmonton Oilers"]
+        await hass.services.async_call(
+            "select", "select_option", {"entity_id": "select.back_pattern_folder", "option": "Edmonton Oilers"},
+            blocking=True,
+        )
+        await hass.async_block_till_done()
+        assert hass.states.get("select.back_pattern").attributes["options"] == ["Oilers", "Oilers (2)"]
+        await hass.services.async_call(
+            "select", "select_option", {"entity_id": "select.back_pattern", "option": "Oilers (2)"}, blocking=True
+        )
+        await hass.async_block_till_done()
+        assert send.call_args[0][0][1][2] == protocol.EFFECT_STAR
+        assert hass.states.get("select.back_pattern").state == "Oilers (2)"
+        light = hass.states.get("light.back")
+        assert light.attributes["effect"] == "Edmonton Oilers / Oilers (2)"
+        assert "Edmonton Oilers / Oilers (2)" in light.attributes["effect_list"]
+        assert await hass.config_entries.async_unload(entry.entry_id)

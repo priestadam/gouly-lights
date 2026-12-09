@@ -67,6 +67,9 @@ class GoulyLightsConnection:
         self.light: object | None = None
         # Called (in the event loop) when the light sends a new pattern.
         self.pattern_listeners: list[Callable[[], None]] = []
+        # The folder the Pattern dropdown shows, and who to tell when it changes.
+        self.folder = "Gouly Lights"
+        self.folder_listeners: list[Callable[[], None]] = []
 
     # Public API (thread safe) --------------------------------------------------------
 

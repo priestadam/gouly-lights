@@ -109,6 +109,9 @@
     "select": {
       "pattern": {
         "name": "Pattern"
+      },
+      "pattern_folder": {
+        "name": "Pattern folder"
       }
     },
     "number": {

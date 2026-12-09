@@ -37,6 +37,15 @@ Wi-Fi traffic.
    controller's device ID and local key (from `gouly-keys` / the Gouly app). Add the IP address
    too if you know it.
 
+## The Gouly app's preset library
+
+If `gouly_presets.json` (from `gouly-keys presets`, or installed by ha-gouly) and/or ha-gouly's
+`gouly_custom_presets.json` are in your config folder, their presets are translated at startup
+and show up under a **Pattern folder** dropdown. They're an approximation: these presets were
+made for Gouly Pro controllers, so each one uses its biggest zone, and its effect is matched to
+the nearest of static, fade, star or chase. The files are Gouly's content and aren't part of
+this repository.
+
 ## Patterns
 
 A pattern is a list of `[red, green, blue, white]` values from 0 to 255, repeated along the
