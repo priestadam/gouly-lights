@@ -1,0 +1,67 @@
+# Gouly Lights
+
+A local Home Assistant integration for **Gouly GLMD901-1** pixel controllers, the ones sold as
+**X-Lights** permanent soffit lights. It talks to the controller directly over your network
+(Tuya local protocol 3.5), with no cloud.
+
+It exists because the GLMD901-1 speaks a different command set from the Gouly Pro controllers
+that [mikemaat/ha-gouly](https://github.com/mikemaat/ha-gouly) supports. The connection and
+discovery code comes from ha-gouly (MIT); the command set here was decoded from the Gouly app's
+Wi-Fi traffic.
+
+> Only one local connection per controller works at a time. Remove a controller from ha-gouly
+> (or LocalTuya) before adding it here.
+
+## What works
+
+- On/off and brightness
+- Patterns, shown as the light's **effects**:
+  - Warm standard (1 bright, 3 dim)
+  - Warm white, all
+  - Warm 2 on 2 off
+  - Warm 1 on 1 off
+  - Pac-Man green (the app's animated effect)
+- Your own patterns, with the `gouly_lights.set_pattern` action, saved by name so they show up as effects
+- State (on/off, brightness) read back from the controller, also when changed from the app
+
+## Install
+
+1. In HACS, open the menu, choose **Custom repositories**, add this repo's URL as an **Integration**, then download **Gouly Lights**.
+2. Restart Home Assistant.
+3. Go to **Settings → Devices & services → Add integration → Gouly Lights**, and enter the
+   controller's device ID and local key (from `gouly-keys` / the Gouly app). Add the IP address
+   too if you know it.
+
+## Patterns
+
+A pattern is a list of `[red, green, blue, white]` values from 0 to 255, repeated along the
+whole string. Warm white is the white channel only.
+
+```yaml
+action: gouly_lights.set_pattern
+data:
+  entity_id: light.backyard_lights
+  colours:
+    - [0, 0, 0, 255]   # one at 100%
+    - [0, 0, 0, 26]    # three at 10%
+    - [0, 0, 0, 26]
+    - [0, 0, 0, 26]
+  save_as: Warm standard
+```
+
+## Protocol notes
+
+Commands go to Tuya DP 101 as base64. Every frame is `AA <cmd> ... <crc>`, where crc is
+CRC-8/MAXIM over all bytes before it. The controller answers with `BB` frames.
+
+| Frame | Meaning |
+|---|---|
+| `AA FC 00×8 crc` | State query. Reply `BB FC <on> <brightness> ...` |
+| `AA F1 01 00×7 crc` | Sent before a pattern |
+| `AA F6 <effect> <mode> 00 <flags> <brightness> <N> <4 params> <N × RGBW> crc` | Pattern. Effect `01` static, `0B` Pac-Man |
+| `AA E5 00×8 crc` | Sent after a pattern |
+
+Still unknown: the `mode` byte (04, 05, 08 seen), the rest of the `BB FC` report, the `AA EE` /
+`AA EF` time frames, and other effect numbers. The light's `last_report` and `last_frame`
+attributes and the `gouly_lights.send_frame` action are there to help decode them. Turn on debug
+logging for `custom_components.gouly_lights` to see every frame sent and received.

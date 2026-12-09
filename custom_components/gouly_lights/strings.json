@@ -1,0 +1,100 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Add a Gouly controller",
+        "menu_options": {
+          "manual": "Enter the device ID and local key",
+          "paste": "Paste gouly_devices.json"
+        }
+      },
+      "manual": {
+        "title": "Controller details",
+        "data": {
+          "name": "Name",
+          "device_id": "Device ID",
+          "local_key": "Local key",
+          "host": "IP address (optional)"
+        },
+        "description": "The device ID and 16-character local key from the Gouly app (gouly-keys). Leave the IP blank to search the network."
+      },
+      "paste": {
+        "title": "Paste devices",
+        "data": {
+          "devices_json": "gouly_devices.json"
+        }
+      },
+      "pick": {
+        "title": "Choose a controller",
+        "data": {
+          "device": "Controller"
+        }
+      }
+    },
+    "error": {
+      "invalid_json": "That isn't valid gouly_devices.json.",
+      "invalid_local_key": "The local key must be 16 characters.",
+      "not_found": "No controller answered with that device ID and key. Check the key, or enter its IP address."
+    },
+    "abort": {
+      "already_configured": "This controller is already set up.",
+      "not_found": "No controller answered with that device ID and key."
+    }
+  },
+  "services": {
+    "set_pattern": {
+      "name": "Set pattern",
+      "description": "Send a repeating pattern of RGBW colours. Warm white is the W channel only.",
+      "fields": {
+        "entity_id": {
+          "name": "Lights",
+          "description": "Gouly Lights lights to send to."
+        },
+        "colours": {
+          "name": "Colours",
+          "description": "List of [r, g, b, w] values (0-255), repeated along the string."
+        },
+        "brightness": {
+          "name": "Brightness",
+          "description": "1-255. Defaults to the current brightness."
+        },
+        "save_as": {
+          "name": "Save as",
+          "description": "Save under this name so it shows in the light's effects."
+        },
+        "mode": {
+          "name": "Mode byte",
+          "description": "Advanced. Byte 3 of the pattern frame; the app used 4 or 5 for static patterns."
+        }
+      }
+    },
+    "delete_pattern": {
+      "name": "Delete pattern",
+      "description": "Delete a saved pattern.",
+      "fields": {
+        "name": {
+          "name": "Name",
+          "description": "The saved pattern's name."
+        }
+      }
+    },
+    "send_frame": {
+      "name": "Send raw frame",
+      "description": "Advanced: send raw AA frames (hex or base64) to the controller, for decoding new commands.",
+      "fields": {
+        "entity_id": {
+          "name": "Lights",
+          "description": "Gouly Lights lights to send to."
+        },
+        "frames": {
+          "name": "Frames",
+          "description": "List of frames as hex or base64, sent in order."
+        },
+        "add_crc": {
+          "name": "Add CRC",
+          "description": "Append the CRC-8 byte for you."
+        }
+      }
+    }
+  }
+}

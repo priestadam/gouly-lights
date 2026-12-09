@@ -1,0 +1,85 @@
+"""Gouly Lights: local control of Gouly GLMD901-1 (X-Lights) pixel controllers."""
+
+from __future__ import annotations
+
+import ipaddress
+
+from homeassistant.components import network
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import CONF_HOST, Platform
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.typing import ConfigType
+
+from .connection import GoulyLightsConnection
+from .const import (
+    CONF_DEVICE_ID,
+    CONF_LOCAL_KEY,
+    CONF_PROTOCOL_VERSION,
+    DEFAULT_PROTOCOL_VERSION,
+    DOMAIN,
+)
+from .discovery import discover, networks_for_addresses
+from .patterns import async_get_library
+from .services import async_register_services
+
+PLATFORMS: list[Platform] = [Platform.LIGHT]
+
+type GoulyLightsConfigEntry = ConfigEntry[GoulyLightsConnection]
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    await async_get_library(hass)
+    async_register_services(hass)
+    return True
+
+
+async def async_get_scan_networks(hass: HomeAssistant) -> list[ipaddress.IPv4Network]:
+    addresses = [
+        ipv4["address"]
+        for adapter in await network.async_get_adapters(hass)
+        if adapter["enabled"]
+        for ipv4 in adapter["ipv4"]
+    ]
+    return networks_for_addresses(addresses)
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: GoulyLightsConfigEntry) -> bool:
+    device_id = entry.data[CONF_DEVICE_ID]
+    local_key = entry.data[CONF_LOCAL_KEY]
+    networks = await async_get_scan_networks(hass)
+
+    def rediscover() -> str | None:
+        """Runs in the connection thread when the controller stops answering."""
+        found = discover(device_id, local_key, networks)
+        if found is None:
+            return None
+        host, _version = found
+        if host != entry.data[CONF_HOST]:
+            hass.loop.call_soon_threadsafe(
+                lambda: hass.config_entries.async_update_entry(
+                    entry, data={**entry.data, CONF_HOST: host}
+                )
+            )
+        return host
+
+    connection = GoulyLightsConnection(
+        host=entry.data[CONF_HOST],
+        device_id=device_id,
+        local_key=local_key,
+        version=entry.data.get(CONF_PROTOCOL_VERSION, DEFAULT_PROTOCOL_VERSION),
+        rediscover=rediscover,
+    )
+    entry.runtime_data = connection
+    connection.start()
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    return True
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: GoulyLightsConfigEntry) -> bool:
+    unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if unloaded:
+        await hass.async_add_executor_job(entry.runtime_data.stop)
+    return unloaded

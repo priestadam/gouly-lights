@@ -1,0 +1,22 @@
+{
+  "domain": "gouly_lights",
+  "name": "Gouly Lights",
+  "codeowners": [
+    "@priestadam"
+  ],
+  "config_flow": true,
+  "dependencies": [
+    "network"
+  ],
+  "documentation": "https://github.com/priestadam/gouly-lights",
+  "integration_type": "device",
+  "iot_class": "local_push",
+  "loggers": [
+    "tinytuya"
+  ],
+  "requirements": [
+    "tinytuya>=1.15.0"
+  ],
+  "version": "0.1.0",
+  "issue_tracker": "https://github.com/priestadam/gouly-lights/issues"
+}

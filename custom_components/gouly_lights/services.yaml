@@ -1,0 +1,53 @@
+set_pattern:
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          integration: gouly_lights
+          domain: light
+          multiple: true
+    colours:
+      required: true
+      example: "[[0, 0, 0, 255], [0, 0, 0, 26], [0, 0, 0, 26], [0, 0, 0, 26]]"
+      selector:
+        object:
+    brightness:
+      selector:
+        number:
+          min: 1
+          max: 255
+    save_as:
+      example: "Warm standard"
+      selector:
+        text:
+    mode:
+      default: 4
+      selector:
+        number:
+          min: 0
+          max: 255
+delete_pattern:
+  fields:
+    name:
+      required: true
+      selector:
+        text:
+send_frame:
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          integration: gouly_lights
+          domain: light
+          multiple: true
+    frames:
+      required: true
+      example: '["aa fc 00 00 00 00 00 00 00 00 36"]'
+      selector:
+        object:
+    add_crc:
+      default: false
+      selector:
+        boolean:

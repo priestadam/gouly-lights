@@ -1,0 +1,89 @@
+"""Built-in and saved patterns, shown as the lights' effects."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.storage import Store
+
+from . import protocol
+from .const import DOMAIN
+
+STORAGE_KEY = f"{DOMAIN}.patterns"
+STORAGE_VERSION = 1
+
+
+class PatternLibrary:
+    """Built-in patterns plus the ones saved with gouly_lights.set_pattern (save_as)."""
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        self._store: Store[dict] = Store(hass, STORAGE_VERSION, STORAGE_KEY)
+        self._saved: dict[str, protocol.Pattern] = {}
+        self._listeners: list[Callable[[], None]] = []
+
+    async def async_load(self) -> None:
+        data = await self._store.async_load() or {}
+        for name, item in data.get("patterns", {}).items():
+            try:
+                self._saved[name] = _from_dict(item)
+            except (KeyError, TypeError, ValueError):
+                continue
+
+    @property
+    def names(self) -> list[str]:
+        return list(protocol.PATTERNS) + sorted(n for n in self._saved if n not in protocol.PATTERNS)
+
+    def get(self, name: str) -> protocol.Pattern | None:
+        return self._saved.get(name) or protocol.PATTERNS.get(name)
+
+    async def async_save(self, name: str, pattern: protocol.Pattern) -> None:
+        self._saved[name] = pattern
+        await self._write()
+
+    async def async_delete(self, name: str) -> bool:
+        if self._saved.pop(name, None) is None:
+            return False
+        await self._write()
+        return True
+
+    @callback
+    def add_listener(self, listener: Callable[[], None]) -> Callable[[], None]:
+        self._listeners.append(listener)
+        return lambda: self._listeners.remove(listener)
+
+    async def _write(self) -> None:
+        await self._store.async_save(
+            {"patterns": {name: _to_dict(p) for name, p in self._saved.items()}}
+        )
+        for listener in list(self._listeners):
+            listener()
+
+
+def _to_dict(pattern: protocol.Pattern) -> dict:
+    return {
+        "colours": [list(c) for c in pattern.colours],
+        "effect": pattern.effect,
+        "mode": pattern.mode,
+        "flags": pattern.flags,
+        "params": pattern.params.hex(),
+    }
+
+
+def _from_dict(item: dict) -> protocol.Pattern:
+    return protocol.Pattern(
+        colours=tuple(tuple(int(v) for v in c) for c in item["colours"]),  # type: ignore[misc]
+        effect=int(item.get("effect", protocol.EFFECT_STATIC)),
+        mode=int(item.get("mode", 4)),
+        flags=int(item.get("flags", 0)),
+        params=bytes.fromhex(item.get("params", "00000000")),
+    )
+
+
+async def async_get_library(hass: HomeAssistant) -> PatternLibrary:
+    library: PatternLibrary | None = hass.data.get(DOMAIN)
+    if library is None:
+        library = PatternLibrary(hass)
+        await library.async_load()
+        hass.data[DOMAIN] = library
+    return library

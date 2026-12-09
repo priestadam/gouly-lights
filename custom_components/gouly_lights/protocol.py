@@ -1,0 +1,233 @@
+"""The GLMD901-1 ("classic" Gouly / X-Lights) command set, sent over Tuya DP 101.
+
+Decoded from Gouly app Wi-Fi traffic. This module does not import Home Assistant.
+
+Every frame is: AA <command> <payload...> <crc>, where crc is CRC-8/MAXIM over every byte
+before it. The controller answers with BB <command> ... frames on the same DP.
+
+Known frames:
+    AA FC 00*8 crc                       state query -> BB FC <on> <brightness> <...>
+    AA F1 01 00*7 crc                    sent before a pattern (start)
+    AA F6 <pattern>                      the pattern itself (see `pattern`)
+    AA E5 00*8 crc                       sent after a pattern (apply / save)
+"""
+
+from __future__ import annotations
+
+import base64
+from dataclasses import dataclass, field
+
+DP_SWITCH = "20"
+DP_TRANSPARENT = "101"
+
+HEADER = 0xAA
+REPLY = 0xBB
+
+CMD_QUERY = 0xFC
+CMD_START = 0xF1
+CMD_PATTERN = 0xF6
+CMD_APPLY = 0xE5
+
+SHORT_LEN = 11
+
+EFFECT_STATIC = 0x01
+EFFECT_PACMAN = 0x0B
+
+RGBW = tuple[int, int, int, int]
+
+
+def crc8_maxim(data: bytes) -> int:
+    crc = 0
+    for byte in data:
+        crc ^= byte
+        for _ in range(8):
+            crc = (crc >> 1) ^ 0x8C if crc & 1 else crc >> 1
+    return crc
+
+
+def with_crc(body: bytes) -> bytes:
+    return body + bytes([crc8_maxim(body)])
+
+
+def short_frame(command: int, payload: bytes = b"") -> bytes:
+    """A fixed 11-byte frame: AA cmd payload, zero padded, crc."""
+    body = bytes([HEADER, command]) + payload
+    body = body.ljust(SHORT_LEN - 1, b"\x00")
+    return with_crc(body)
+
+
+def verify(frame: bytes) -> bool:
+    return len(frame) >= 3 and crc8_maxim(frame[:-1]) == frame[-1]
+
+
+def encode_dp(frame: bytes) -> str:
+    return base64.b64encode(frame).decode()
+
+
+def decode_dp(value: str) -> bytes:
+    try:
+        return base64.b64decode(value, validate=True)
+    except (ValueError, TypeError) as err:
+        raise ValueError(f"not base64: {value!r}") from err
+
+
+def query() -> bytes:
+    return short_frame(CMD_QUERY)
+
+
+def start() -> bytes:
+    return short_frame(CMD_START, b"\x01")
+
+
+def apply() -> bytes:
+    return short_frame(CMD_APPLY)
+
+
+def _byte(value: int, name: str) -> int:
+    if not 0 <= int(value) <= 255:
+        raise ValueError(f"{name} must be 0-255, got {value}")
+    return int(value)
+
+
+def pattern_frame(
+    colours: list[RGBW],
+    *,
+    effect: int = EFFECT_STATIC,
+    mode: int = 0x04,
+    flags: int = 0x00,
+    brightness: int = 255,
+    params: bytes = b"\x00\x00\x00\x00",
+) -> bytes:
+    """AA F6 <effect> <mode> 00 <flags> <brightness> <N> <4 params> <N x RGBW> <crc>.
+
+    `mode` was 04 for "2 on 2 off", 05 for "1 on 1 off" and 08 for Pac-Man in the app's
+    frames; its meaning is still unknown. `flags` was 04 for Pac-Man, 00 for static.
+    Warm white is the W channel only.
+    """
+    if not 1 <= len(colours) <= 255:
+        raise ValueError("a pattern needs 1-255 colours")
+    if len(params) != 4:
+        raise ValueError("params must be 4 bytes")
+    body = bytearray(
+        [
+            HEADER,
+            CMD_PATTERN,
+            _byte(effect, "effect"),
+            _byte(mode, "mode"),
+            0x00,
+            _byte(flags, "flags"),
+            _byte(brightness, "brightness"),
+            len(colours),
+        ]
+    )
+    body += params
+    for colour in colours:
+        if len(colour) != 4:
+            raise ValueError(f"colour {colour} must be [r, g, b, w]")
+        body += bytes(_byte(c, "colour channel") for c in colour)
+    return with_crc(bytes(body))
+
+
+@dataclass(frozen=True)
+class Pattern:
+    """Everything needed to send a pattern, so it can be re-sent at another brightness."""
+
+    colours: tuple[RGBW, ...]
+    effect: int = EFFECT_STATIC
+    mode: int = 0x04
+    flags: int = 0x00
+    params: bytes = b"\x00\x00\x00\x00"
+
+    def frames(self, brightness: int = 255) -> list[bytes]:
+        """The full sequence the app sends: start, pattern, apply."""
+        return [
+            start(),
+            pattern_frame(
+                list(self.colours),
+                effect=self.effect,
+                mode=self.mode,
+                flags=self.flags,
+                brightness=brightness,
+                params=self.params,
+            ),
+            apply(),
+        ]
+
+    @classmethod
+    def from_frame(cls, frame: bytes) -> Pattern:
+        """Parse an AA F6 frame (e.g. one captured from the app)."""
+        if not verify(frame) or frame[0] != HEADER or frame[1] != CMD_PATTERN:
+            raise ValueError("not a valid AA F6 frame")
+        count = frame[7]
+        colours_raw = frame[12:-1]
+        if len(colours_raw) != count * 4:
+            raise ValueError(f"expected {count} colours, got {len(colours_raw)} bytes")
+        colours = tuple(
+            tuple(colours_raw[i : i + 4]) for i in range(0, len(colours_raw), 4)
+        )
+        return cls(
+            colours=colours,  # type: ignore[arg-type]
+            effect=frame[2],
+            mode=frame[3],
+            flags=frame[5],
+            params=bytes(frame[8:12]),
+        )
+
+
+W100: RGBW = (0, 0, 0, 255)
+W10: RGBW = (0, 0, 0, 26)
+OFF: RGBW = (0, 0, 0, 0)
+
+# Built-in patterns, shown as the light's effects.
+PATTERNS: dict[str, Pattern] = {
+    "Warm standard (1 bright, 3 dim)": Pattern((W100, W10, W10, W10)),
+    "Warm white, all": Pattern((W100,)),
+    "Warm 2 on 2 off": Pattern((W100, W100, OFF, OFF)),
+    "Warm 1 on 1 off": Pattern((W100, OFF), mode=0x05),
+    "Pac-Man green": Pattern(
+        ((0, 255, 0, 0), (71, 168, 131, 0), (0, 201, 46, 0)),
+        effect=EFFECT_PACMAN,
+        mode=0x08,
+        flags=0x04,
+        params=b"\x00\x08\x00\x00",
+    ),
+}
+
+
+@dataclass
+class StateUpdate:
+    is_on: bool | None = None
+    brightness: int | None = None
+    report: bytes | None = None
+    echoed: bytes | None = field(default=None)
+
+    def __bool__(self) -> bool:
+        return self.is_on is not None or self.brightness is not None or self.report is not None
+
+
+def parse_frame(frame: bytes) -> StateUpdate:
+    """Read what we understand from a controller frame."""
+    update = StateUpdate()
+    if len(frame) < 4:
+        return update
+    if frame[0] == REPLY and frame[1] == CMD_QUERY:
+        update.report = frame
+        update.is_on = bool(frame[2])
+        update.brightness = frame[3]
+    elif frame[0] == HEADER:
+        update.echoed = frame
+    return update
+
+
+def parse_dps(dps: dict) -> StateUpdate:
+    update = StateUpdate()
+    raw = dps.get(DP_TRANSPARENT)
+    if isinstance(raw, str):
+        try:
+            update = parse_frame(decode_dp(raw))
+        except ValueError:
+            pass
+    switch = dps.get(DP_SWITCH)
+    if isinstance(switch, bool):
+        update.is_on = switch
+    return update

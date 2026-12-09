@@ -1,0 +1,139 @@
+"""The light entity for a Gouly GLMD901-1 controller."""
+
+from __future__ import annotations
+
+import logging
+from typing import Any
+
+from homeassistant.components.light import (
+    ATTR_BRIGHTNESS,
+    ATTR_EFFECT,
+    ColorMode,
+    LightEntity,
+    LightEntityFeature,
+)
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.helpers.restore_state import RestoreEntity
+
+from . import GoulyLightsConfigEntry, protocol
+from .const import CONF_DEVICE_ID, DOMAIN, MANUFACTURER, MODEL
+from .patterns import PatternLibrary
+
+_LOGGER = logging.getLogger(__name__)
+
+DEFAULT_PATTERN = "Warm standard (1 bright, 3 dim)"
+
+
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: GoulyLightsConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
+    async_add_entities([GoulyLight(entry, hass.data[DOMAIN])])
+
+
+class GoulyLight(LightEntity, RestoreEntity):
+    """One controller and its whole pixel string, as a light whose effects are patterns."""
+
+    _attr_has_entity_name = True
+    _attr_name = None
+    _attr_should_poll = False
+    _attr_color_mode = ColorMode.BRIGHTNESS
+    _attr_supported_color_modes = {ColorMode.BRIGHTNESS}
+    _attr_supported_features = LightEntityFeature.EFFECT
+
+    def __init__(self, entry: GoulyLightsConfigEntry, library: PatternLibrary) -> None:
+        self._connection = entry.runtime_data
+        self._library = library
+        device_id = entry.data[CONF_DEVICE_ID]
+        self._attr_unique_id = device_id
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, device_id)},
+            name=entry.title,
+            manufacturer=MANUFACTURER,
+            model=MODEL,
+        )
+        self._attr_is_on = None
+        self._attr_brightness = None
+        self._attr_effect = None
+        # The pattern HA last sent; brightness changes re-send it at the new level.
+        self._pattern: protocol.Pattern | None = None
+
+    @property
+    def available(self) -> bool:
+        return self._connection.available
+
+    @property
+    def effect_list(self) -> list[str]:
+        return self._library.names
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {
+            "last_report": self._connection.last_report,
+            "last_frame": self._connection.last_frame,
+        }
+
+    async def async_added_to_hass(self) -> None:
+        if (last := await self.async_get_last_state()) is not None:
+            name = last.attributes.get(ATTR_EFFECT)
+            if name and (pattern := self._library.get(name)) is not None:
+                self._attr_effect = name
+                self._pattern = pattern
+        self.async_on_remove(self._connection.add_listener(self._on_update))
+        self.async_on_remove(self._library.add_listener(self.async_write_ha_state))
+
+    def _on_update(self, update: protocol.StateUpdate | None) -> None:
+        """Called from the connection thread."""
+        if update is not None:
+            if update.is_on is not None:
+                self._attr_is_on = update.is_on
+            if update.brightness is not None:
+                self._attr_brightness = update.brightness
+        self.hass.loop.call_soon_threadsafe(self._write)
+
+    @callback
+    def _write(self) -> None:
+        if self.hass is not None:
+            self.async_write_ha_state()
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        brightness = kwargs.get(ATTR_BRIGHTNESS)
+        effect = kwargs.get(ATTR_EFFECT)
+
+        if not self.is_on:
+            self._connection.set_power(True)
+
+        if effect is not None:
+            pattern = self._library.get(effect)
+            if pattern is None:
+                raise ValueError(f"Unknown pattern: {effect}")
+            self.apply_pattern(pattern, effect, brightness)
+        elif brightness is not None:
+            if self._pattern is None:
+                self._pattern = self._library.get(DEFAULT_PATTERN)
+                self._attr_effect = DEFAULT_PATTERN
+            self.apply_pattern(self._pattern, self._attr_effect, brightness)
+
+        self._attr_is_on = True
+        self.async_write_ha_state()
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        self._connection.set_power(False)
+        self._attr_is_on = False
+        self.async_write_ha_state()
+
+    @callback
+    def apply_pattern(
+        self, pattern: protocol.Pattern, name: str | None, brightness: int | None = None
+    ) -> None:
+        if brightness is None:
+            brightness = self._attr_brightness or 255
+        brightness = max(1, min(255, int(brightness)))
+        self._pattern = pattern
+        self._attr_effect = name
+        self._attr_brightness = brightness
+        self._connection.send_frames(pattern.frames(brightness))
+        self.async_write_ha_state()
