@@ -25,7 +25,31 @@ set_pattern:
       default: static
       selector:
         select:
-          options: [static, fade, star, chase]
+          options:
+            - "static"
+            - "breathing"
+            - "gradual"
+            - "effect 4"
+            - "scroll"
+            - "stream"
+            - "encircle"
+            - "star"
+            - "layer"
+            - "phantom"
+            - "pixel chase"
+            - "undulation"
+            - "multi pulse"
+            - "expanse"
+            - "spectrum"
+            - "spotlight"
+            - "flicker"
+            - "glitch"
+            - "burst"
+            - "drift"
+            - "sync fade"
+            - "roll"
+            - "extend"
+            - "flame"
     speed:
       default: 5
       selector:

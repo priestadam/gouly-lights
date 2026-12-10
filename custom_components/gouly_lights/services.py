@@ -20,10 +20,12 @@ COLOUR = vol.All(vol.Length(min=4, max=4), [vol.All(vol.Coerce(int), vol.Range(0
 SET_PATTERN_SCHEMA = vol.Schema(
     {
         vol.Required(ATTR_ENTITY_ID): cv.entity_ids,
-        vol.Required("colours"): vol.All(cv.ensure_list, vol.Length(min=1, max=255), [COLOUR]),
+        vol.Required("colours"): vol.All(
+            cv.ensure_list, vol.Length(min=1, max=protocol.MAX_COLOURS), [COLOUR]
+        ),
         vol.Optional("brightness"): vol.All(vol.Coerce(int), vol.Range(1, 255)),
         vol.Optional("save_as"): cv.string,
-        vol.Optional("effect", default="static"): vol.In(list(protocol.EFFECTS)),
+        vol.Optional("effect", default="static"): vol.All(vol.Lower, vol.In(list(protocol.EFFECTS))),
         vol.Optional("speed", default=5): vol.All(
             vol.Coerce(int), vol.Range(protocol.SPEED_MIN, protocol.SPEED_MAX)
         ),
@@ -70,7 +72,7 @@ def async_register_services(hass: HomeAssistant) -> None:
             colours=colours,  # type: ignore[arg-type]
             effect=effect,
             speed=call.data["speed"],
-            flags=0x04 if effect == protocol.EFFECT_CHASE else 0x00,
+            flags=0x04 if effect == protocol.EFFECT_CHASE else 0x00,  # seen with Pixel Chase only
             params=bytes.fromhex(call.data["params"].replace(" ", "")),
         )
         name = call.data.get("save_as")

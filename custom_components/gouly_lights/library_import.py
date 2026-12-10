@@ -27,7 +27,7 @@ _LOGGER = logging.getLogger(__name__)
 PRESETS_FILE = "gouly_presets.json"
 CUSTOM_PRESETS_FILE = "gouly_custom_presets.json"
 CUSTOM_FOLDER = "Custom"
-MAX_SLOTS = 255
+MAX_SLOTS = protocol.MAX_COLOURS
 
 # Gouly Pro effect ids (from ha-gouly's effects.py) grouped by the closest GLMD901-1 effect.
 _STATIC = {0, 87, 88}

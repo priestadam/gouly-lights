@@ -23,7 +23,8 @@ Wi-Fi traffic.
   - Pac-Man green
   - Christmas vintage, Red/green/white fade, Star white, Star red/green/white, Pixel chase green/red
 - A **Pattern** dropdown and a **Speed** slider (1-10) per controller
-- A colour picker on the light (one colour on every pixel, including the warm white channel)
+- A colour picker on the light (one colour on every pixel, including the warm white channel), and
+  exact colours in the pattern maker by hex (`#RRGGBB`, or `#RRGGBBWW` with white) or by number
 - A **pattern maker card** for dashboards, with a live preview: `type: custom:gouly-pattern-card`, `entity: light.your_lights`
   (or `entities:` for several). Build the slots, pick an effect and speed, try it on the lights, and save it by name.
 - Your own patterns, with the `gouly_lights.set_pattern` action, saved by name so they show up as effects
@@ -39,7 +40,8 @@ Wi-Fi traffic.
 
 ## The Gouly app's preset library
 
-If `gouly_presets.json` (from `gouly-keys presets`, or installed by ha-gouly) and/or ha-gouly's
+**Experimental, off by default.** Turn it on in the integration's **Configure** options. If
+`gouly_presets.json` (from `gouly-keys presets`, or installed by ha-gouly) and/or ha-gouly's
 `gouly_custom_presets.json` are in your config folder, their presets are translated at startup
 and show up under a **Pattern folder** dropdown. They're an approximation: these presets were
 made for Gouly Pro controllers, so each one uses its biggest zone, and its effect is matched to
@@ -63,13 +65,17 @@ data:
   save_as: Warm standard
 ```
 
-Animated patterns take `effect` (`static`, `fade`, `star` or `chase`) and `speed` (1-10):
+Patterns take up to 16 colours, an `effect` (any of the app's 24, by name: `static`, `breathing`,
+`gradual`, `scroll`, `stream`, `encircle`, `star`, `layer`, `phantom`, `pixel chase`, `undulation`,
+`multi pulse`, `expanse`, `spectrum`, `spotlight`, `flicker`, `glitch`, `burst`, `drift`,
+`sync fade`, `roll`, `extend`, `flame`) and a `speed` (1-10). Only static, gradual, star and pixel
+chase have been checked against the app so far:
 
 ```yaml
 action: gouly_lights.set_pattern
 data:
   entity_id: light.backyard_lights
-  effect: chase
+  effect: pixel chase
   speed: 6
   colours: [[255, 0, 0, 0], [0, 255, 0, 0]]
 ```
@@ -83,7 +89,7 @@ CRC-8/MAXIM over all bytes before it. The controller answers with `BB` frames.
 |---|---|
 | `AA FC 00×8 crc` | State query. Reply `BB FC <on> <brightness> ...` |
 | `AA F1 01 00×7 crc` | Sent before a pattern |
-| `AA F6 <effect> <speed> 00 <flags> <brightness> <N> <4 params> <N × RGBW> crc` | Pattern. Effect `01` static, `03` fade, `08` star, `0B` chase (Pac-Man uses params `00 08 00 00`). Speed 1-10. Flags `04` for chase |
+| `AA F6 <effect> <speed> 00 <flags> <brightness> <N> <4 params> <N × RGBW> crc` | Pattern. Effect = position in the app's 24-effect list (`01` Static, `03` Gradual, `08` Star, `0B` Pixel Chase; Pac-Man is Pixel Chase with params `00 08 00 00`). Up to 16 colours. Speed 1-10. Flags `04` for chase |
 | `AA E5 00×8 crc` | Sent after a pattern |
 
 Still unknown: the effect params, the rest of the `BB FC` report (byte 4 echoes the speed), the `AA EE` /

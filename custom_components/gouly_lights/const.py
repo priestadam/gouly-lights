@@ -13,6 +13,9 @@ CONF_DEVICE = "device"
 DEFAULT_PROTOCOL_VERSION = 3.5
 DEFAULT_NAME = "Gouly Lights"
 
+# Experimental: show the translated Gouly app preset library (off by default).
+CONF_GOULY_LIBRARY = "gouly_library"
+
 
 def device_info(entry) -> "DeviceInfo":
     """The same full device info for every entity, so whichever is added first names the device."""

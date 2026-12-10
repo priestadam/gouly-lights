@@ -162,7 +162,7 @@ async def test_speed_number(hass):
 
         await hass.services.async_call(
             DOMAIN, "set_pattern",
-            {"entity_id": "light.back", "colours": [[255, 0, 0, 0], [0, 0, 0, 255]], "effect": "chase", "speed": 7},
+            {"entity_id": "light.back", "colours": [[255, 0, 0, 0], [0, 0, 0, 255]], "effect": "Pixel Chase", "speed": 7},
             blocking=True,
         )
         frame = send.call_args[0][0][1]
@@ -213,6 +213,7 @@ async def test_library_folders(hass, tmp_path):
     entry = MockConfigEntry(
         domain=DOMAIN, title="Back", unique_id="dev6",
         data={"host": "192.0.2.1", "device_id": "dev6", "local_key": "0123456789abcdef", "protocol_version": 3.5},
+        options={"gouly_library": True},
     )
     entry.add_to_hass(hass)
 
@@ -246,4 +247,34 @@ async def test_library_folders(hass, tmp_path):
         light = hass.states.get("light.back")
         assert light.attributes["effect"] == "Edmonton Oilers / Oilers (2)"
         assert "Edmonton Oilers / Oilers (2)" in light.attributes["effect_list"]
+        assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_library_hidden_by_default(hass, tmp_path):
+    import json as _json
+    from custom_components.gouly_lights.connection import GoulyLightsConnection
+    from tests.test_library import LIBRARY
+
+    hass.config.config_dir = str(tmp_path)
+    (tmp_path / "gouly_presets.json").write_text(_json.dumps(LIBRARY))
+    entry = MockConfigEntry(
+        domain=DOMAIN, title="Back", unique_id="dev7",
+        data={"host": "192.0.2.1", "device_id": "dev7", "local_key": "0123456789abcdef", "protocol_version": 3.5},
+    )
+    entry.add_to_hass(hass)
+    with patch.object(GoulyLightsConnection, "start"), patch(
+        "custom_components.gouly_lights.async_get_scan_networks", return_value=[]
+    ), patch.object(GoulyLightsConnection, "_queue"):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        assert hass.states.get("select.back_pattern_folder") is None
+        assert hass.states.get("select.back_pattern") is not None
+
+        # Turning it on in the options reloads with the folder dropdown.
+        result = await hass.config_entries.options.async_init(entry.entry_id)
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], {"gouly_library": True}
+        )
+        await hass.async_block_till_done()
+        assert hass.states.get("select.back_pattern_folder") is not None
         assert await hass.config_entries.async_unload(entry.entry_id)

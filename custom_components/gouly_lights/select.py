@@ -13,7 +13,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
 from . import GoulyLightsConfigEntry
-from .const import CONF_DEVICE_ID, DOMAIN, device_info
+from .const import CONF_DEVICE_ID, CONF_GOULY_LIBRARY, DOMAIN, device_info
 from .patterns import OWN_FOLDER, PatternLibrary
 
 
@@ -24,7 +24,7 @@ async def async_setup_entry(
 ) -> None:
     library: PatternLibrary = hass.data[DOMAIN]
     entities: list[SelectEntity] = [PatternSelect(entry, library)]
-    if library.library:
+    if library.library and entry.options.get(CONF_GOULY_LIBRARY, False):
         entities.insert(0, FolderSelect(entry, library))
     async_add_entities(entities)
 

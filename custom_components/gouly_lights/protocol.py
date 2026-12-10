@@ -36,13 +36,23 @@ EFFECT_STAR = 0x08
 EFFECT_CHASE = 0x0B
 EFFECT_PACMAN = EFFECT_CHASE
 
-# Effect names for the set_pattern action.
-EFFECTS: dict[str, int] = {
-    "static": EFFECT_STATIC,
-    "fade": EFFECT_FADE,
-    "star": EFFECT_STAR,
-    "chase": EFFECT_CHASE,
+# The app's effect list, in order: the effect byte is the 1-based position.
+# Confirmed from captures: Static (1), Gradual (3), Star (8), Pixel Chase (11).
+# Position 4 was scrolled past in the screenshots, so it's unnamed for now.
+EFFECT_NAMES: dict[int, str] = {
+    1: "Static", 2: "Breathing", 3: "Gradual", 4: "Effect 4", 5: "Scroll", 6: "Stream",
+    7: "Encircle", 8: "Star", 9: "Layer", 10: "Phantom", 11: "Pixel Chase",
+    12: "Undulation", 13: "Multi Pulse", 14: "Expanse", 15: "Spectrum", 16: "Spotlight",
+    17: "Flicker", 18: "Glitch", 19: "Burst", 20: "Drift", 21: "Sync Fade", 22: "Roll",
+    23: "Extend", 24: "Flame",
 }
+
+# Names for the set_pattern action: the app's names in lower case, plus the early aliases.
+EFFECTS: dict[str, int] = {name.lower(): effect for effect, name in EFFECT_NAMES.items()}
+EFFECTS.update({"fade": EFFECT_FADE, "chase": EFFECT_CHASE})
+
+# The app allows up to 16 colours ("layers") per pattern.
+MAX_COLOURS = 16
 
 SPEED_MIN = 1
 SPEED_MAX = 10

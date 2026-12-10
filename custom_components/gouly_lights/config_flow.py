@@ -7,8 +7,9 @@ from typing import Any
 
 import voluptuous as vol
 
-from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow
 from homeassistant.const import CONF_HOST, CONF_NAME
+from homeassistant.core import callback
 from homeassistant.helpers.selector import (
     SelectOptionDict,
     SelectSelector,
@@ -23,6 +24,7 @@ from .const import (
     CONF_DEVICE,
     CONF_DEVICE_ID,
     CONF_DEVICES_JSON,
+    CONF_GOULY_LIBRARY,
     CONF_LOCAL_KEY,
     CONF_PROTOCOL_VERSION,
     DEFAULT_NAME,
@@ -47,6 +49,11 @@ class GoulyLightsConfigFlow(ConfigFlow, domain=DOMAIN):
 
     def __init__(self) -> None:
         self._devices: list[dict[str, Any]] = []
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> GoulyLightsOptionsFlow:
+        return GoulyLightsOptionsFlow()
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         return self.async_show_menu(step_id="user", menu_options=["manual", "paste"])
@@ -143,6 +150,19 @@ class GoulyLightsConfigFlow(ConfigFlow, domain=DOMAIN):
                 CONF_LOCAL_KEY: local_key,
                 CONF_PROTOCOL_VERSION: version,
             },
+        )
+
+
+class GoulyLightsOptionsFlow(OptionsFlow):
+    """Experimental settings."""
+
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        if user_input is not None:
+            return self.async_create_entry(data=user_input)
+        current = self.config_entry.options.get(CONF_GOULY_LIBRARY, False)
+        return self.async_show_form(
+            step_id="init",
+            data_schema=vol.Schema({vol.Optional(CONF_GOULY_LIBRARY, default=current): bool}),
         )
 
 

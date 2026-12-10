@@ -52,7 +52,7 @@
         },
         "colours": {
           "name": "Colours",
-          "description": "List of [r, g, b, w] values (0-255), repeated along the string."
+          "description": "Up to 16 [r, g, b, w] values (0-255), repeated along the string."
         },
         "brightness": {
           "name": "Brightness",
@@ -64,7 +64,7 @@
         },
         "effect": {
           "name": "Effect",
-          "description": "static, fade, star or chase."
+          "description": "One of the app's 24 effects, e.g. static, breathing, gradual, star, pixel chase."
         },
         "speed": {
           "name": "Speed",
@@ -117,6 +117,19 @@
     "number": {
       "speed": {
         "name": "Speed"
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Gouly Lights options",
+        "data": {
+          "gouly_library": "Show the Gouly app preset library (experimental)"
+        },
+        "data_description": {
+          "gouly_library": "Translates gouly_presets.json from your config folder. Many presets don't look right yet."
+        }
       }
     }
   }

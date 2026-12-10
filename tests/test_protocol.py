@@ -81,3 +81,11 @@ def test_state_report():
     assert update.brightness == 255
     off = protocol.parse_frame(bytes.fromhex("bbfc00ff09000078010e01000107001300"))
     assert off.is_on is False
+
+
+def test_effect_names():
+    assert protocol.EFFECTS["static"] == 1
+    assert protocol.EFFECTS["gradual"] == protocol.EFFECTS["fade"] == 3
+    assert protocol.EFFECTS["star"] == 8
+    assert protocol.EFFECTS["pixel chase"] == protocol.EFFECTS["chase"] == 11
+    assert protocol.EFFECTS["flame"] == 24

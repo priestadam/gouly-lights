@@ -8,7 +8,12 @@
  * string. Warm white is the white channel only.
  */
 
-const EFFECTS = ["static", "fade", "star", "chase"];
+const EFFECTS = ["static", "breathing", "gradual", "effect 4", "scroll", "stream", "encircle",
+  "star", "layer", "phantom", "pixel chase", "undulation", "multi pulse", "expanse", "spectrum",
+  "spotlight", "flicker", "glitch", "burst", "drift", "sync fade", "roll", "extend", "flame"];
+const MAX_SLOTS = 16;
+// Older names for the same effects.
+const ALIASES = { fade: "gradual", chase: "pixel chase" };
 const QUICK = [
   { label: "Warm 100%", c: [0, 0, 0, 255] },
   { label: "Warm 10%", c: [0, 0, 0, 26] },
@@ -26,6 +31,15 @@ const WARM = [255, 197, 125];
 const clamp = (v) => Math.max(0, Math.min(255, Math.round(v)));
 const hex2 = (v) => v.toString(16).padStart(2, "0");
 const toHex = (c) => "#" + hex2(c[0]) + hex2(c[1]) + hex2(c[2]);
+const toHexW = (c) => toHex(c) + (c[3] ? hex2(c[3]) : "");
+// "#ff8800", "ff8800", "#f80" or "#ff8800ff" (last pair = white). Null if not valid.
+function parseHex(text) {
+  let h = text.trim().replace(/^#/, "");
+  if (/^[0-9a-f]{3}$/i.test(h)) h = h.split("").map((x) => x + x).join("");
+  if (!/^([0-9a-f]{6}|[0-9a-f]{8})$/i.test(h)) return null;
+  const v = [0, 2, 4, 6].map((i) => (i < h.length ? parseInt(h.slice(i, i + 2), 16) : null));
+  return v;
+}
 const fromHex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 function cssColour(c, level = 1) {
   const w = c[3] / 255;
@@ -98,8 +112,10 @@ class GoulyPatternCard extends HTMLElement {
       return;
     }
     this._slots = a.pattern_colours.map((c) => c.slice(0, 4));
-    this._effect = EFFECTS.includes(a.pattern_effect) ? a.pattern_effect : "static";
+    const eff = ALIASES[a.pattern_effect] || a.pattern_effect;
+    this._effect = EFFECTS.includes(eff) ? eff : "static";
     this._speed = a.speed || 5;
+    this._params = a.pattern_params || "00000000";
     this._name = a.effect || "";
     this._selected = 0;
     this._render();
@@ -123,10 +139,25 @@ class GoulyPatternCard extends HTMLElement {
       effect: this._effect,
       speed: this._speed,
     };
+    // Effect settings from a loaded pattern (e.g. Pac-Man's), kept unless the effect changes.
+    if (this._params && this._params !== "00000000") data.params = this._params;
     if (saveAs) data.save_as = saveAs;
     try {
       await this._hass.callService("gouly_lights", "set_pattern", data);
       this._setStatus(saveAs ? `Saved "${saveAs}" and sent it.` : "Sent to the lights.");
+    } catch (err) {
+      this._setStatus(`Failed: ${err.message || err}`);
+    }
+  }
+
+  async _solid() {
+    const c = this._slots[this._selected];
+    try {
+      await this._hass.callService("light", "turn_on", {
+        entity_id: this._config.entities,
+        rgbw_color: c,
+      });
+      this._setStatus(`Whole string set to ${toHexW(c)}.`);
     } catch (err) {
       this._setStatus(`Failed: ${err.message || err}`);
     }
@@ -178,6 +209,9 @@ class GoulyPatternCard extends HTMLElement {
         .chip { font-size: 0.8em; padding: 4px 8px; display: inline-flex; gap: 6px; align-items: center; }
         .dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; border: 1px solid #555; }
         #status { font-size: 0.85em; color: var(--secondary-text-color); min-height: 1.2em; }
+        .hex { width: 7.5em; font-family: monospace; }
+        .hex.bad { border-color: var(--error-color, #c00); }
+        .numin { width: 4.5em; text-align: right; }
         .num { width: 3.5em; text-align: right; font-variant-numeric: tabular-nums; }
       </style>
       <ha-card>
@@ -198,7 +232,9 @@ class GoulyPatternCard extends HTMLElement {
 
         <div class="editor">
           <div class="row"><span class="label">Slot ${this._selected + 1}</span>
-            <input type="color" id="rgb" value="${toHex(s)}">
+            <input type="color" id="rgb" value="${toHex(s)}" title="Pick a colour">
+            <input type="text" id="hex" class="hex" value="${toHexW(s)}" spellcheck="false"
+              title="#RRGGBB, or #RRGGBBWW to set white too">
             <button id="dup">Duplicate</button>
             <button id="del" ${this._slots.length < 2 ? "disabled" : ""}>Remove</button>
             <button id="left">\u25C0</button><button id="right">\u25B6</button>
@@ -206,7 +242,7 @@ class GoulyPatternCard extends HTMLElement {
           ${["Red", "Green", "Blue", "White"].map((n, i) => `
             <div class="row"><span class="label">${n}</span>
               <input type="range" min="0" max="255" value="${s[i]}" data-ch="${i}">
-              <span class="num" id="v${i}">${s[i]}</span>
+              <input type="number" class="numin" min="0" max="255" step="1" value="${s[i]}" data-num="${i}">
             </div>`).join("")}
           <div class="row"><span class="label">Quick</span>
             ${QUICK.map((q, i) => `<button class="chip" data-q="${i}"><i class="dot" style="background:${cssColour(q.c)}"></i>${q.label}</button>`).join("")}
@@ -214,7 +250,7 @@ class GoulyPatternCard extends HTMLElement {
         </div>
 
         <div class="row"><span class="label">Effect</span>
-          <select id="effect">${EFFECTS.map((e) => `<option ${e === this._effect ? "selected" : ""}>${e}</option>`).join("")}</select>
+          <select id="effect">${EFFECTS.map((e) => `<option value="${e}" ${e === this._effect ? "selected" : ""}>${e.replace(/\b\w/g, (m) => m.toUpperCase())}</option>`).join("")}</select>
           <span class="label">Speed</span>
           <input type="range" id="speed" min="1" max="10" value="${this._speed}">
           <span class="num" id="speedv">${this._speed}</span>
@@ -222,6 +258,7 @@ class GoulyPatternCard extends HTMLElement {
 
         <div class="row">
           <button class="primary" id="send">Try it on the lights</button>
+          <button id="solid" title="Every pixel in the selected slot's colour">Whole string in slot colour</button>
         </div>
         <div class="row">
           <input type="text" id="name" placeholder="Pattern name" value="${this._name.replace(/"/g, "&quot;")}">
@@ -271,14 +308,14 @@ class GoulyPatternCard extends HTMLElement {
     const px = [];
     for (let i = 0; i < PREVIEW_PIXELS; i++) {
       let c, level = 1;
-      if (this._effect === "chase") {
+      if (["pixel chase", "scroll", "stream", "encircle", "roll", "extend", "drift", "expanse"].includes(this._effect)) {
         c = this._slots[((i - Math.floor(t / 2)) % n + n) % n];
-      } else if (this._effect === "fade") {
+      } else if (["gradual", "breathing", "sync fade", "undulation", "multi pulse", "phantom", "spectrum", "layer"].includes(this._effect)) {
         const pos = t / 25;
         const a = this._slots[Math.floor(pos) % n], b = this._slots[(Math.floor(pos) + 1) % n];
         const f = pos - Math.floor(pos);
         c = a.map((v, k) => v + (b[k] - v) * f);
-      } else if (this._effect === "star") {
+      } else if (["star", "flicker", "glitch", "burst", "flame", "spotlight", "effect 4"].includes(this._effect)) {
         c = this._slots[i % n];
         const phase = Math.sin(t / 6 + i * 2.39996) * Math.sin(t / 11 + i * 1.3);
         level = 0.25 + 0.75 * Math.max(0, phase);
@@ -297,11 +334,13 @@ class GoulyPatternCard extends HTMLElement {
       this._renderSlots();
       this._renderPreview();
       const c = cur();
+      const active = this._root.activeElement;
       $("rgb").value = toHex(c);
+      if (active !== $("hex")) { $("hex").value = toHexW(c); $("hex").classList.remove("bad"); }
       c.forEach((v, i) => {
-        const r = this._root.querySelector(`input[data-ch="${i}"]`);
-        r.value = v;
-        $(`v${i}`).textContent = v;
+        this._root.querySelector(`input[data-ch="${i}"]`).value = v;
+        const n = this._root.querySelector(`input[data-num="${i}"]`);
+        if (active !== n) n.value = v;
       });
     };
 
@@ -317,6 +356,25 @@ class GoulyPatternCard extends HTMLElement {
         refresh();
       })
     );
+    $("hex").addEventListener("input", (e) => {
+      const v = parseHex(e.target.value);
+      e.target.classList.toggle("bad", !v);
+      if (!v) return;
+      const c = cur();
+      c[0] = v[0]; c[1] = v[1]; c[2] = v[2];
+      if (v[3] !== null) c[3] = v[3];
+      refresh();
+    });
+    $("hex").addEventListener("change", () => refresh());
+    this._root.querySelectorAll("input[data-num]").forEach((el) =>
+      el.addEventListener("input", (e) => {
+        if (e.target.value === "") return;
+        const v = clamp(Number(e.target.value));
+        if (Number.isNaN(v)) return;
+        cur()[Number(e.target.dataset.num)] = v;
+        refresh();
+      })
+    );
     this._root.querySelectorAll("button[data-q]").forEach((el) =>
       el.addEventListener("click", () => {
         this._slots[this._selected] = QUICK[Number(el.dataset.q)].c.slice();
@@ -324,12 +382,13 @@ class GoulyPatternCard extends HTMLElement {
       })
     );
     $("add").addEventListener("click", () => {
-      if (this._slots.length >= 255) return;
+      if (this._slots.length >= MAX_SLOTS) { this._setStatus("The controller takes up to 16 colours."); return; }
       this._slots.push(cur().slice());
       this._selected = this._slots.length - 1;
       this._render();
     });
     $("dup").addEventListener("click", () => {
+      if (this._slots.length >= MAX_SLOTS) { this._setStatus("The controller takes up to 16 colours."); return; }
       this._slots.splice(this._selected + 1, 0, cur().slice());
       this._selected++;
       this._render();
@@ -349,7 +408,7 @@ class GoulyPatternCard extends HTMLElement {
     };
     $("left").addEventListener("click", () => move(-1));
     $("right").addEventListener("click", () => move(1));
-    $("effect").addEventListener("change", (e) => { this._effect = e.target.value; this._renderPreview(); });
+    $("effect").addEventListener("change", (e) => { this._effect = e.target.value; this._params = null; this._renderPreview(); });
     $("speed").addEventListener("input", (e) => {
       this._speed = Number(e.target.value);
       $("speedv").textContent = this._speed;
@@ -358,6 +417,7 @@ class GoulyPatternCard extends HTMLElement {
     $("saved").addEventListener("change", (e) => this._playSaved(e.target.value));
     $("load").addEventListener("click", () => this._loadCurrent());
     $("send").addEventListener("click", () => this._send(null));
+    $("solid").addEventListener("click", () => this._solid());
     $("save").addEventListener("click", () => {
       const name = this._name.trim();
       if (!name) { this._setStatus("Give the pattern a name first."); return; }
