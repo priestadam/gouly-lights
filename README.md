@@ -38,6 +38,28 @@ Wi-Fi traffic.
    controller's device ID and local key (from `gouly-keys` / the Gouly app). Add the IP address
    too if you know it.
 
+## Getting the device ID and local key
+
+The controller only talks to Home Assistant with its Tuya **device ID** and **local key**. Neither
+is shown in the Gouly or X Lights app, so you have to dig them out once. Some routes:
+
+- **Smart Life + the Tuya IoT Platform.** Pair the controller with the Smart Life app instead
+  of Gouly, link that account to a free project on iot.tuya.com, and read the IDs and keys there
+  (or with `python -m tinytuya wizard`). The easiest route if you're happy to use Smart Life.
+- **gouly-keys** (from [mikemaat/ha-gouly](https://github.com/mikemaat/ha-gouly)). Reads them
+  from the Gouly app itself by running it in an Android emulator. On a PC this takes some setup:
+  an x86_64 Android Studio emulator with Google APIs (Android 11 worked), Frida, and ha-gouly's
+  hook script, attached after you log in to the Gouly app. See that project for the steps.
+- A rooted spare Android phone with the Gouly app and Frida works the same way.
+
+Good to know:
+
+- The key changes every time the controller is re-paired or its Wi-Fi is reset (a firmware
+  update can do that), so you'll need to fetch it again then.
+- Only one local connection per controller is allowed. Remove the controller from any other
+  integration (ha-gouly, LocalTuya, Tuya local) before adding it here.
+- Give the controller a fixed IP address on your router so Home Assistant always finds it.
+
 ## The Gouly app's preset library
 
 **Experimental, off by default.** Turn it on in the integration's **Configure** options. If
