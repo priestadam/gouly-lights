@@ -8,12 +8,14 @@
  * string. Warm white is the white channel only.
  */
 
-const EFFECTS = ["static", "breathing", "gradual", "effect 4", "scroll", "stream", "encircle",
+const EFFECTS = ["static", "breathing", "gradual", "follow", "scroll", "stream", "encircle",
   "star", "layer", "phantom", "pixel chase", "undulation", "multi pulse", "expanse", "spectrum",
   "spotlight", "flicker", "glitch", "burst", "drift", "sync fade", "roll", "extend", "flame"];
 const MAX_SLOTS = 16;
 // Older names for the same effects.
-const ALIASES = { fade: "gradual", chase: "pixel chase" };
+const ALIASES = { fade: "gradual", chase: "pixel chase", "effect 4": "follow" };
+const DIRECTIONS = ["Right", "Left", "Mid to side", "Side to mid", "Out in"];
+const ON_OFF = ["", "1-1", "1-2", "1-3", "1-4", "1-5", "2-1", "2-2", "2-3", "2-4", "2-5", "3-1", "3-2", "3-3", "3-4", "3-5"];
 const QUICK = [
   { label: "Warm 100%", c: [0, 0, 0, 255] },
   { label: "Warm 10%", c: [0, 0, 0, 26] },
@@ -55,6 +57,9 @@ class GoulyPatternCard extends HTMLElement {
     this._slots = [[0, 0, 0, 255], [0, 0, 0, 26], [0, 0, 0, 26], [0, 0, 0, 26]];
     this._effect = "static";
     this._speed = 5;
+    this._direction = "Right";
+    this._bg = [0, 0, 0, 0];
+    this._onOff = "";
     this._selected = 0;
     this._name = "";
     this._tick = 0;
@@ -112,10 +117,13 @@ class GoulyPatternCard extends HTMLElement {
       return;
     }
     this._slots = a.pattern_colours.map((c) => c.slice(0, 4));
-    const eff = ALIASES[a.pattern_effect] || a.pattern_effect;
+    const raw = (a.pattern_effect || "").toLowerCase();
+    const eff = ALIASES[raw] || raw;
     this._effect = EFFECTS.includes(eff) ? eff : "static";
     this._speed = a.speed || 5;
-    this._params = a.pattern_params || "00000000";
+    this._direction = DIRECTIONS.includes(a.pattern_direction) ? a.pattern_direction : "Right";
+    this._bg = (a.pattern_background || [0, 0, 0, 0]).slice(0, 4);
+    this._onOff = a.pattern_on_off || "";
     this._name = a.effect || "";
     this._selected = 0;
     this._render();
@@ -139,8 +147,9 @@ class GoulyPatternCard extends HTMLElement {
       effect: this._effect,
       speed: this._speed,
     };
-    // Effect settings from a loaded pattern (e.g. Pac-Man's), kept unless the effect changes.
-    if (this._params && this._params !== "00000000") data.params = this._params;
+    if (this._effect === "sync fade" && this._onOff) data.on_off = this._onOff;
+    else data.direction = this._direction;
+    if (this._bg.some((v) => v)) data.background = this._bg;
     if (saveAs) data.save_as = saveAs;
     try {
       await this._hass.callService("gouly_lights", "set_pattern", data);
@@ -256,6 +265,17 @@ class GoulyPatternCard extends HTMLElement {
           <span class="num" id="speedv">${this._speed}</span>
         </div>
 
+        <div class="row"><span class="label">Direction</span>
+          <select id="direction">${DIRECTIONS.map((d) => `<option ${d === this._direction ? "selected" : ""}>${d}</option>`).join("")}</select>
+          <span class="label" id="onofflabel" ${this._effect === "sync fade" ? "" : "hidden"}>On / off</span>
+          <select id="onoff" ${this._effect === "sync fade" ? "" : "hidden"}>${ON_OFF.map((o) => `<option value="${o}" ${o === this._onOff ? "selected" : ""}>${o ? o.replace("-", " on, ") + " off" : "Off"}</option>`).join("")}</select>
+        </div>
+        <div class="row"><span class="label">BG colour</span>
+          <input type="color" id="bgrgb" value="${toHex(this._bg)}" title="Background colour">
+          <input type="text" id="bghex" class="hex" value="${toHexW(this._bg)}" spellcheck="false" title="#RRGGBB or #RRGGBBWW; #000000 for none">
+          <button id="bgnone">None</button>
+        </div>
+
         <div class="row">
           <button class="primary" id="send">Try it on the lights</button>
           <button id="solid" title="Every pixel in the selected slot's colour">Whole string in slot colour</button>
@@ -308,14 +328,14 @@ class GoulyPatternCard extends HTMLElement {
     const px = [];
     for (let i = 0; i < PREVIEW_PIXELS; i++) {
       let c, level = 1;
-      if (["pixel chase", "scroll", "stream", "encircle", "roll", "extend", "drift", "expanse"].includes(this._effect)) {
+      if (["pixel chase", "follow", "scroll", "stream", "encircle", "roll", "extend", "drift", "expanse"].includes(this._effect)) {
         c = this._slots[((i - Math.floor(t / 2)) % n + n) % n];
       } else if (["gradual", "breathing", "sync fade", "undulation", "multi pulse", "phantom", "spectrum", "layer"].includes(this._effect)) {
         const pos = t / 25;
         const a = this._slots[Math.floor(pos) % n], b = this._slots[(Math.floor(pos) + 1) % n];
         const f = pos - Math.floor(pos);
         c = a.map((v, k) => v + (b[k] - v) * f);
-      } else if (["star", "flicker", "glitch", "burst", "flame", "spotlight", "effect 4"].includes(this._effect)) {
+      } else if (["star", "flicker", "glitch", "burst", "flame", "spotlight"].includes(this._effect)) {
         c = this._slots[i % n];
         const phase = Math.sin(t / 6 + i * 2.39996) * Math.sin(t / 11 + i * 1.3);
         level = 0.25 + 0.75 * Math.max(0, phase);
@@ -408,7 +428,26 @@ class GoulyPatternCard extends HTMLElement {
     };
     $("left").addEventListener("click", () => move(-1));
     $("right").addEventListener("click", () => move(1));
-    $("effect").addEventListener("change", (e) => { this._effect = e.target.value; this._params = null; this._renderPreview(); });
+    $("effect").addEventListener("change", (e) => {
+      this._effect = e.target.value;
+      const sync = this._effect === "sync fade";
+      $("onoff").hidden = !sync; $("onofflabel").hidden = !sync;
+      this._renderPreview();
+    });
+    $("direction").addEventListener("change", (e) => { this._direction = e.target.value; });
+    $("onoff").addEventListener("change", (e) => { this._onOff = e.target.value; });
+    const setBg = (c) => {
+      this._bg = c;
+      $("bgrgb").value = toHex(c);
+      if (this._root.activeElement !== $("bghex")) $("bghex").value = toHexW(c);
+    };
+    $("bgrgb").addEventListener("input", (e) => setBg([...fromHex(e.target.value), this._bg[3]]));
+    $("bghex").addEventListener("input", (e) => {
+      const v = parseHex(e.target.value);
+      e.target.classList.toggle("bad", !v);
+      if (v) setBg([v[0], v[1], v[2], v[3] === null ? 0 : v[3]]);
+    });
+    $("bgnone").addEventListener("click", () => { setBg([0, 0, 0, 0]); $("bghex").value = toHexW(this._bg); });
     $("speed").addEventListener("input", (e) => {
       this._speed = Number(e.target.value);
       $("speedv").textContent = this._speed;

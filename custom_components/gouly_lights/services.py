@@ -16,6 +16,7 @@ from . import protocol
 from .const import DOMAIN
 
 COLOUR = vol.All(vol.Length(min=4, max=4), [vol.All(vol.Coerce(int), vol.Range(0, 255))])
+_HEX_BACKGROUND = vol.All(cv.string, vol.Match(r"^\s*#?\s*([0-9a-fA-F]{2}\s*){3,4}$"))
 
 SET_PATTERN_SCHEMA = vol.Schema(
     {
@@ -29,9 +30,13 @@ SET_PATTERN_SCHEMA = vol.Schema(
         vol.Optional("speed", default=5): vol.All(
             vol.Coerce(int), vol.Range(protocol.SPEED_MIN, protocol.SPEED_MAX)
         ),
-        vol.Optional("params", default="00000000"): vol.All(
-            cv.string, vol.Match(r"^\s*([0-9a-fA-F]{2}\s*){4}$")
+        vol.Optional("direction", default="right"): vol.All(
+            vol.Lower, vol.In(list(protocol.DIRECTION_IDS))
         ),
+        vol.Optional("background"): vol.Any(COLOUR, _HEX_BACKGROUND),
+        vol.Optional("on_off"): cv.string,
+        # Before 0.7 the background was "params" (4 hex bytes).
+        vol.Optional("params"): _HEX_BACKGROUND,
     }
 )
 
@@ -68,12 +73,20 @@ def async_register_services(hass: HomeAssistant) -> None:
     async def set_pattern(call: ServiceCall) -> None:
         colours = tuple(tuple(c) for c in call.data["colours"])
         effect = protocol.EFFECTS[call.data["effect"]]
+        mode, direction = 0, protocol.DIRECTION_IDS[call.data["direction"]]
+        if call.data.get("on_off"):
+            try:
+                on, off = protocol.parse_on_off(call.data["on_off"])
+            except ValueError as err:
+                raise ServiceValidationError(str(err)) from err
+            mode, direction = protocol.ON_OFF_MODE, protocol.on_off_byte(on, off)
         pattern = protocol.Pattern(
             colours=colours,  # type: ignore[arg-type]
             effect=effect,
             speed=call.data["speed"],
-            flags=0x04 if effect == protocol.EFFECT_CHASE else 0x00,  # seen with Pixel Chase only
-            params=bytes.fromhex(call.data["params"].replace(" ", "")),
+            direction=direction,
+            background=_parse_background(call.data.get("background", call.data.get("params"))),
+            mode=mode,
         )
         name = call.data.get("save_as")
         if name:
@@ -110,3 +123,13 @@ def _parse_frame(text: str, add_crc: bool) -> bytes:
     if not frame or frame[0] != protocol.HEADER or not protocol.verify(frame):
         raise ServiceValidationError(f"Frame must start with AA and end with a valid CRC: {text}")
     return frame
+
+
+def _parse_background(value) -> protocol.RGBW:
+    """[r, g, b, w], or hex like '#0000ff' / '0000ff00'."""
+    if value is None:
+        return (0, 0, 0, 0)
+    if isinstance(value, list):
+        return tuple(int(v) for v in value)  # type: ignore[return-value]
+    raw = bytes.fromhex(value.replace(" ", "").lstrip("#"))
+    return tuple(raw.ljust(4, b"\x00"))  # type: ignore[return-value]

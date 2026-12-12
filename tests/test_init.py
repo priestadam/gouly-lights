@@ -162,11 +162,24 @@ async def test_speed_number(hass):
 
         await hass.services.async_call(
             DOMAIN, "set_pattern",
-            {"entity_id": "light.back", "colours": [[255, 0, 0, 0], [0, 0, 0, 255]], "effect": "Pixel Chase", "speed": 7},
+            {"entity_id": "light.back", "colours": [[255, 0, 0, 0], [0, 0, 0, 255]], "effect": "Pixel Chase",
+             "speed": 7, "direction": "Out in", "background": "#000800"},
             blocking=True,
         )
         frame = send.call_args[0][0][1]
         assert frame[2] == protocol.EFFECT_CHASE and frame[3] == 7 and frame[5] == 4
+        assert frame[8:12] == bytes([0, 8, 0, 0])
+        assert hass.states.get("light.back").attributes["pattern_direction"] == "Out in"
+
+        await hass.services.async_call(
+            DOMAIN, "set_pattern",
+            {"entity_id": "light.back", "colours": [[255, 0, 0, 0], [0, 255, 0, 0]], "effect": "sync fade",
+             "on_off": "2-1"},
+            blocking=True,
+        )
+        frame = send.call_args[0][0][1]
+        assert frame[2] == 0x15 and frame[4] == 1 and frame[5] == 0x21
+        assert hass.states.get("light.back").attributes["pattern_on_off"] == "2-1"
         assert await hass.config_entries.async_unload(entry.entry_id)
 
 
@@ -278,3 +291,12 @@ async def test_library_hidden_by_default(hass, tmp_path):
         await hass.async_block_till_done()
         assert hass.states.get("select.back_pattern_folder") is not None
         assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+def test_saved_patterns_from_before_0_7():
+    """0.6 stored the direction as "flags" and the background as "params" hex."""
+    from custom_components.gouly_lights.patterns import _from_dict, _to_dict
+
+    old = _from_dict({"colours": [[0, 255, 0, 0]], "effect": 11, "speed": 8, "flags": 4, "params": "00080000"})
+    assert old.direction == 4 and old.background == (0, 8, 0, 0) and old.mode == 0
+    assert _from_dict(_to_dict(old)) == old

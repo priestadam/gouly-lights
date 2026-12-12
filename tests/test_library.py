@@ -45,8 +45,8 @@ def test_load(tmp_path):
 
     # The bigger zone wins: Pac-Man with the palette at half brightness.
     oilers = folders["Edmonton Oilers"]["Oilers"]
-    assert oilers.effect == protocol.EFFECT_CHASE and oilers.params == b"\x00\x08\x00\x00"
-    assert oilers.speed == 10 and oilers.flags == 4
+    assert oilers.effect == protocol.EFFECT_CHASE
+    assert oilers.speed == 10 and oilers.direction == 0
     assert oilers.colours == ((2, 15, 33, 0), (126, 38, 1, 0))
 
     # Same name, different scene: numbered. Cold white folds into RGB.
@@ -66,9 +66,23 @@ def test_no_files(tmp_path):
 
 
 def test_effect_mapping():
-    assert library_import.classic_effect(27) == protocol.EFFECT_FADE      # Fade
-    assert library_import.classic_effect(141) == protocol.EFFECT_FADE     # Breathing
-    assert library_import.classic_effect(147) == protocol.EFFECT_STAR     # Star
-    assert library_import.classic_effect(105) == protocol.EFFECT_CHASE    # Theater Chase
-    assert library_import.classic_effect(31) == protocol.EFFECT_STAR     # Fire 2012 -> flicker
-    assert library_import.classic_effect(88) == protocol.EFFECT_STATIC
+    effect = library_import.classic_effect
+    names = protocol.EFFECT_NAMES
+    # Pro 141-162 are the classic effects renamed.
+    assert names[effect(141)] == "Breathing"
+    assert names[effect(143)] == "Follow"        # Chase
+    assert names[effect(148)] == "Layer"         # Stack
+    assert names[effect(150)] == "Phantom"       # Ghost
+    assert names[effect(154)] == "Pixel Chase"   # Pacman
+    assert names[effect(155)] == "Sync Fade"     # IsoFade
+    assert names[effect(161)] == "Roll"
+    assert names[effect(162)] == "Extend"
+    # WLED-style effects by name.
+    assert names[effect(27)] == "Gradual"        # Fade
+    assert names[effect(105)] == "Follow"        # Theater Chase
+    assert names[effect(31)] == "Flame"          # Fire 2012
+    assert names[effect(109)] == "Star"          # Twinkle
+    assert effect(88) == protocol.EFFECT_STATIC
+    # Every Pro effect lands on a real classic effect.
+    for pro in library_import._NAMES:
+        assert effect(pro) in names

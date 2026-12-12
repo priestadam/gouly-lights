@@ -97,8 +97,9 @@ def _to_dict(pattern: protocol.Pattern) -> dict:
         "colours": [list(c) for c in pattern.colours],
         "effect": pattern.effect,
         "speed": pattern.speed,
-        "flags": pattern.flags,
-        "params": pattern.params.hex(),
+        "direction": pattern.direction,
+        "background": list(pattern.background),
+        "mode": pattern.mode,
     }
 
 
@@ -106,10 +107,18 @@ def _from_dict(item: dict) -> protocol.Pattern:
     return protocol.Pattern(
         colours=tuple(tuple(int(v) for v in c) for c in item["colours"]),  # type: ignore[misc]
         effect=int(item.get("effect", protocol.EFFECT_STATIC)),
-        speed=int(item.get("speed", item.get("mode", 4))),
-        flags=int(item.get("flags", 0)),
-        params=bytes.fromhex(item.get("params", "00000000")),
+        speed=int(item.get("speed", 4)),
+        # Saved before 0.7 as "flags" and "params" (hex).
+        direction=int(item.get("direction", item.get("flags", 0))),
+        background=_background(item),
+        mode=int(item.get("mode", 0)) if "direction" in item else 0,
     )
+
+
+def _background(item: dict) -> protocol.RGBW:
+    if "background" in item:
+        return tuple(int(v) for v in item["background"])  # type: ignore[return-value]
+    return tuple(bytes.fromhex(item.get("params", "00000000")))  # type: ignore[return-value]
 
 
 async def async_get_library(hass: HomeAssistant) -> PatternLibrary:

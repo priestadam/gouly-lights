@@ -4,12 +4,13 @@ The library, `gouly_presets.json`, and ha-gouly's `gouly_custom_presets.json` si
 Assistant config folder; they are Gouly's content and never shipped with this integration.
 Their presets are scenes for Gouly "Pro" controllers: zones along the string, each with one of
 ~150 effects, up to 3 colours or a palette, a width, speed and brightness. The GLMD901-1 plays
-one repeating list of colours with one of a handful of effects, so this is an approximation:
+one repeating list of colours with one of 24 effects, so this is an approximation:
 
 * the zone covering the most LEDs is used;
 * its colours come from its palette when it has one, otherwise from its colour list;
 * static-style effects repeat each colour `width` times (so "2 ON 2 OFF" stays 2 on, 2 off);
-* the effect is matched by name to static, fade, star or chase, and speed 1-255 becomes 1-10.
+* Pro effects 141-162 are the classic effects renamed and map one to one; WLED-style effects
+  are matched by name to the closest classic effect; speed 1-255 becomes 1-10.
 
 This module does not import Home Assistant.
 """
@@ -29,20 +30,43 @@ CUSTOM_PRESETS_FILE = "gouly_custom_presets.json"
 CUSTOM_FOLDER = "Custom"
 MAX_SLOTS = protocol.MAX_COLOURS
 
-# Gouly Pro effect ids (from ha-gouly's effects.py) grouped by the closest GLMD901-1 effect.
-_STATIC = {0, 87, 88}
-_PACMAN = 154
-_STAR_WORDS = ("twinkle", "sparkle", "star", "glitter", "fairy", "flicker", "candle", "popcorn",
-               "firework", "lightning", "strobe", "blink", "glitch", "spotlight", "ripple")
-_FADE_WORDS = ("fade", "breath", "gradual", "blends", "dissolve", "pulse", "heart", "sine",
-               "saw", "noise", "plasma", "pacifica", "lake", "aurora", "palette", "gradient",
-               "colorful", "dynamic", "random color", "sunrise")
-_CHASE_WORDS = ("chase", "running", "runner", "marquee", "flow", "theater", "railway", "scan",
-                "wipe", "sweep", "around", "roll", "extend", "expanse", "meteor", "comet",
-                "stream", "wave", "sway", "android", "two dots", "multi", "stack", "ghost",
-                "oscillate", "juggle", "sinelon", "bouncing", "chun", "tetrix", "washing",
-                "rainbow", "police", "halloween", "icu", "light house", "loading", "percent",
-                "phased", "traffic", "spots", "drip", "rain", "dancing", "bpm", "tv")
+# Gouly Pro effects 141-162 are the classic controller's own effects under other names (the
+# Pro list keeps the classic order: Breathing, Gradual, Chase, Marquee, Flowing, Around, Star,
+# Stack ... match Breathing, Gradual, Follow, Scroll, Stream, Encircle, Star, Layer ...).
+_PRO_TO_CLASSIC: dict[int, int] = {
+    0: 1, 87: 1, 88: 1,  # Static, Solid Pattern Tri, Solid Pattern
+    141: 2, 142: 3, 143: 4, 144: 5, 145: 6, 146: 7, 147: 8, 148: 9,
+    149: 19,  # Fireworks -> Burst
+    150: 10,  # Ghost -> Phantom
+    151: 13, 152: 14,
+    153: 12,  # Wave -> Undulation
+    154: 11,  # Pacman -> Pixel Chase
+    155: 21,  # IsoFade -> Sync Fade
+    156: 15,  # Gradient -> Spectrum
+    157: 16, 158: 17, 159: 18,
+    160: 20,  # Sway -> Drift
+    161: 25, 162: 26,
+}
+
+# The rest of the Pro list is WLED's effects, which the classic controller doesn't have; each
+# is matched by name to the closest classic effect (first match wins).
+_WORDS: list[tuple[tuple[str, ...], int]] = [
+    (("fire 2012", "fire flicker", "candle"), 27),  # Flame
+    (("firework", "star burst", "popcorn"), 19),  # Burst
+    (("strobe", "lightning", "blink", "glitch"), 18),  # Glitch
+    (("flicker", "tv"), 17),  # Flicker
+    (("twinkle", "sparkle", "glitter", "fairy", "spots"), 8),  # Star
+    (("breath", "heart", "pulse"), 2),  # Breathing
+    (("pacman",), 11),  # Pixel Chase
+    (("chase", "running", "marquee", "theater", "railway", "traffic", "police"), 4),  # Follow
+    (("scan", "sinelon", "meteor", "comet", "two dots", "bouncing", "juggle", "light house",
+      "drip", "rain", "icu", "chun", "android"), 6),  # Stream
+    (("wipe", "sweep", "loading", "percent", "tetrix", "stack"), 9),  # Layer
+    (("wave", "sine", "sway", "oscillate", "ripple", "dancing", "pacifica", "lake"), 12),
+    (("rainbow", "palette", "gradient", "colorful", "pride", "noise", "plasma", "aurora",
+      "phased", "perlin", "flow", "stream", "saw", "bpm", "washing"), 5),  # Scroll
+    (("fade", "blends", "dissolve", "dynamic", "random color", "sunrise"), 3),  # Gradual
+]
 
 # Pro effect names, copied from ha-gouly (only needed to pick an effect).
 _NAMES: dict[int, str] = {
@@ -81,18 +105,10 @@ _NAMES: dict[int, str] = {
 
 def classic_effect(pro_effect: int) -> int:
     """The closest GLMD901-1 effect for a Gouly Pro effect id."""
-    if pro_effect in _STATIC:
-        return protocol.EFFECT_STATIC
-    if pro_effect == _PACMAN:
-        return protocol.EFFECT_CHASE
+    if pro_effect in _PRO_TO_CLASSIC:
+        return _PRO_TO_CLASSIC[pro_effect]
     name = _NAMES.get(pro_effect, "").lower()
-    if "fire" in name and "firework" not in name:
-        return protocol.EFFECT_STAR  # flame-like flicker
-    for words, effect in (
-        (_STAR_WORDS, protocol.EFFECT_STAR),
-        (_FADE_WORDS, protocol.EFFECT_FADE),
-        (_CHASE_WORDS, protocol.EFFECT_CHASE),
-    ):
+    for words, effect in _WORDS:
         if any(word in name for word in words):
             return effect
     return protocol.EFFECT_STATIC
@@ -148,8 +164,8 @@ def zone_to_pattern(zone: dict, palettes: dict[str, list]) -> protocol.Pattern:
         colours=tuple(colours),
         effect=effect,
         speed=classic_speed(int(zone.get("speed", 128))),
-        flags=0x04 if effect == protocol.EFFECT_CHASE else 0x00,
-        params=b"\x00\x08\x00\x00" if effect_id == _PACMAN else b"\x00\x00\x00\x00",
+        # Pro direction 1 is reversed; the classic "Left" is the reverse of the default.
+        direction=1 if int(zone.get("direction") or 0) == 1 else 0,
     )
 
 

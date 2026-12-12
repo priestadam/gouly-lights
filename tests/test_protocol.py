@@ -88,4 +88,44 @@ def test_effect_names():
     assert protocol.EFFECTS["gradual"] == protocol.EFFECTS["fade"] == 3
     assert protocol.EFFECTS["star"] == 8
     assert protocol.EFFECTS["pixel chase"] == protocol.EFFECTS["chase"] == 11
-    assert protocol.EFFECTS["flame"] == 24
+    assert protocol.EFFECTS["follow"] == 4
+    assert protocol.EFFECTS["sync fade"] == 21
+    assert protocol.EFFECTS["roll"] == 25
+    assert protocol.EFFECTS["flame"] == 27
+    assert len(protocol.EFFECT_NAMES) == 24
+
+
+# Captured 2026-12-11 from the app's demo folder and editor (back controller).
+DEMO = {
+    "follow": ("aaf6040600 00ff03 00000000 ff000000 00ff0000 0000ff00 a8", {}),
+    "roll": ("aaf6190800 00ff05 00000000 ff000000 0000ff00 eeece100 ffff3a00 ff000000 67", {}),
+    "flame": ("aaf61b0900 02ff06 00000000 ff1e0200 ffff3a00 ff000000 00afee00 0000ff00 eeece100 08",
+              {"direction": 2}),
+    "sync fade 2 on 1 off": ("aaf6150501 21ff02 00000000 ff000000 00ff0000 32", {"on_off": (2, 1)}),
+    "scroll left": ("aaf6050500 01ff02 00000000 ff000000 00ff0000 41", {"direction": 1}),
+    "scroll out in": ("aaf6050500 04ff02 00000000 ff000000 00ff0000 f3", {"direction": 4}),
+    "scroll bg blue": ("aaf6050500 00ff02 0000ff00 ff000000 00ff0000 10", {"background": (0, 0, 255, 0)}),
+    "scroll bg green": ("aaf6050500 00ff02 00ff0000 ff000000 00ff0000 c8", {"background": (0, 255, 0, 0)}),
+}
+
+
+@pytest.mark.parametrize("name", DEMO)
+def test_demo_frames(name):
+    text, expected = DEMO[name]
+    frame = bytes.fromhex(text.replace(" ", ""))
+    assert protocol.verify(frame)
+    pattern = protocol.Pattern.from_frame(frame)
+    assert pattern.frames(frame[6])[1] == frame
+    for key, value in expected.items():
+        assert getattr(pattern, key) == value
+
+
+def test_build_sync_fade_on_off():
+    pattern = protocol.Pattern(
+        ((255, 0, 0, 0), (0, 255, 0, 0)), effect=protocol.EFFECT_SYNC_FADE, speed=5,
+        mode=protocol.ON_OFF_MODE, direction=protocol.on_off_byte(*protocol.parse_on_off("2 on 1 off")),
+    )
+    assert pattern.frames()[1].hex() == "aaf615050121ff0200000000ff00000000ff000032"
+    with pytest.raises(ValueError):
+        protocol.on_off_byte(4, 1)
+

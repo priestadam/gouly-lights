@@ -83,7 +83,9 @@ class GoulyLight(LightEntity, RestoreEntity):
             "speed": self.speed,
             "pattern_effect": _effect_name(pattern.effect) if pattern else None,
             "pattern_colours": [list(c) for c in pattern.colours] if pattern else None,
-            "pattern_params": pattern.params.hex() if pattern else None,
+            "pattern_direction": _direction_name(pattern) if pattern else None,
+            "pattern_background": list(pattern.background) if pattern else None,
+            "pattern_on_off": "{}-{}".format(*pattern.on_off) if pattern and pattern.on_off else None,
             "last_report": self._connection.last_report,
             "last_frame": self._connection.last_frame,
         }
@@ -184,3 +186,9 @@ class GoulyLight(LightEntity, RestoreEntity):
 
 def _effect_name(effect: int) -> str:
     return protocol.EFFECT_NAMES.get(effect, f"Effect {effect}").lower()
+
+
+def _direction_name(pattern: protocol.Pattern) -> str | None:
+    if pattern.on_off:
+        return None
+    return protocol.DIRECTIONS.get(pattern.direction, str(pattern.direction))

@@ -29,7 +29,7 @@ set_pattern:
             - "static"
             - "breathing"
             - "gradual"
-            - "effect 4"
+            - "follow"
             - "scroll"
             - "stream"
             - "encircle"
@@ -56,12 +56,26 @@ set_pattern:
         number:
           min: 1
           max: 10
-    params:
-      advanced: true
-      default: "00000000"
-      example: "00 08 00 00"
+    direction:
+      default: "right"
+      selector:
+        select:
+          options:
+            - "right"
+            - "left"
+            - "mid to side"
+            - "side to mid"
+            - "out in"
+    background:
+      example: "#002000"
       selector:
         text:
+    on_off:
+      example: "2-1"
+      selector:
+        select:
+          custom_value: true
+          options: ["1-1", "1-2", "1-3", "1-4", "1-5", "2-1", "2-2", "2-3", "2-4", "2-5", "3-1", "3-2", "3-3", "3-4", "3-5"]
 delete_pattern:
   fields:
     name:

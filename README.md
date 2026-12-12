@@ -44,8 +44,10 @@ Wi-Fi traffic.
 `gouly_presets.json` (from `gouly-keys presets`, or installed by ha-gouly) and/or ha-gouly's
 `gouly_custom_presets.json` are in your config folder, their presets are translated at startup
 and show up under a **Pattern folder** dropdown. They're an approximation: these presets were
-made for Gouly Pro controllers, so each one uses its biggest zone, and its effect is matched to
-the nearest of static, fade, star or chase. The files are Gouly's content and aren't part of
+made for Gouly Pro controllers, so each one uses its biggest zone. Pro effects 141-162 are this
+controller's own effects under other names (Pacman is Pixel Chase, IsoFade is Sync Fade, Ghost is
+Phantom, and so on) and map one to one; the WLED-style Pro effects are matched by name to the
+closest of the 24. The files are Gouly's content and aren't part of
 this repository.
 
 ## Patterns
@@ -66,19 +68,26 @@ data:
 ```
 
 Patterns take up to 16 colours, an `effect` (any of the app's 24, by name: `static`, `breathing`,
-`gradual`, `scroll`, `stream`, `encircle`, `star`, `layer`, `phantom`, `pixel chase`, `undulation`,
-`multi pulse`, `expanse`, `spectrum`, `spotlight`, `flicker`, `glitch`, `burst`, `drift`,
-`sync fade`, `roll`, `extend`, `flame`) and a `speed` (1-10). Only static, gradual, star and pixel
-chase have been checked against the app so far:
+`gradual`, `follow`, `scroll`, `stream`, `encircle`, `star`, `layer`, `phantom`, `pixel chase`,
+`undulation`, `multi pulse`, `expanse`, `spectrum`, `spotlight`, `flicker`, `glitch`, `burst`,
+`drift`, `sync fade`, `roll`, `extend`, `flame`), a `speed` (1-10), and the editor's other
+settings: `direction` (`right`, `left`, `mid to side`, `side to mid`, `out in`), `background`
+(the BG colour, as `#rrggbb` or `[r, g, b, w]`) and, for Sync Fade, `on_off` (`"2-1"` is 2 on,
+1 off; 1-3 on and 1-5 off):
 
 ```yaml
 action: gouly_lights.set_pattern
 data:
   entity_id: light.backyard_lights
   effect: pixel chase
-  speed: 6
-  colours: [[255, 0, 0, 0], [0, 255, 0, 0]]
+  speed: 8
+  direction: out in
+  background: "#000800"
+  colours: [[0, 255, 0, 0], [71, 168, 131, 0], [0, 201, 46, 0]]
 ```
+
+The **Gouly pattern maker** card (`custom:gouly-pattern-card`, served by the integration) does
+the same with a colour picker and a preview.
 
 ## Protocol notes
 
@@ -89,10 +98,23 @@ CRC-8/MAXIM over all bytes before it. The controller answers with `BB` frames.
 |---|---|
 | `AA FC 00×8 crc` | State query. Reply `BB FC <on> <brightness> ...` |
 | `AA F1 01 00×7 crc` | Sent before a pattern |
-| `AA F6 <effect> <speed> 00 <flags> <brightness> <N> <4 params> <N × RGBW> crc` | Pattern. Effect = position in the app's 24-effect list (`01` Static, `03` Gradual, `08` Star, `0B` Pixel Chase; Pac-Man is Pixel Chase with params `00 08 00 00`). Up to 16 colours. Speed 1-10. Flags `04` for chase |
+| `AA F6 <effect> <speed> <mode> <direction> <brightness> <N> <BG RGBW> <N × RGBW> crc` | Pattern (below) |
 | `AA E5 00×8 crc` | Sent after a pattern |
 
-Still unknown: the effect params, the rest of the `BB FC` report (byte 4 echoes the speed), the `AA EE` /
-`AA EF` time frames, and other effect numbers. The light's `last_report` and `last_frame`
+The pattern frame, all checked against the app:
+
+- **Effect**: 1 Static, 2 Breathing, 3 Gradual, 4 Follow, 5 Scroll, 6 Stream, 7 Encircle, 8 Star,
+  9 Layer, 10 Phantom, 11 Pixel Chase, 12 Undulation, 13 Multi Pulse, 14 Expanse, 15 Spectrum,
+  16 Spotlight, 17 Flicker, 18 Glitch, 19 Burst, 20 Drift, 21 Sync Fade, 25 Roll, 26 Extend,
+  27 Flame (22-24 are unused).
+- **Speed**: 1-10 (the app's 10%-100%).
+- **Direction**: 0 Right, 1 Left, 2 Mid to side, 3 Side to mid, 4 Out in.
+- **Mode**: 0, or 1 for Sync Fade's "N on M off" option, which then puts `(on << 4) | off` in the
+  direction byte (2 on 1 off = `21`).
+- **BG RGBW**: the editor's background colour.
+- **Colours**: up to 16, each R G B W.
+
+Still unknown: the rest of the `BB FC` report (byte 4 echoes the speed) and the `AA EE` /
+`AA EF` time frames. The light's `last_report` and `last_frame`
 attributes and the `gouly_lights.send_frame` action are there to help decode them. Turn on debug
 logging for `custom_components.gouly_lights` to see every frame sent and received.
