@@ -5,7 +5,7 @@
  *   entity: light.backyard_x_lights_back      # or entities: [light.a, light.b]
  *
  * A pattern is a list of slots, each [red, green, blue, white] 0-255, repeated along the
- * string. Warm white is the white channel only.
+ * string. Warm white is the white channel only, cool white is RGB at full, pure white is both.
  */
 
 const EFFECTS = ["static", "breathing", "gradual", "follow", "scroll", "stream", "encircle",
@@ -24,7 +24,8 @@ const QUICK = [
   { label: "Green", c: [0, 255, 0, 0] },
   { label: "Blue", c: [0, 0, 255, 0] },
   { label: "Amber", c: [255, 163, 0, 0] },
-  { label: "White", c: [255, 255, 255, 255] },
+  { label: "Cool white", c: [255, 255, 255, 0] },
+  { label: "Pure white", c: [255, 255, 255, 255] },
 ];
 const PREVIEW_PIXELS = 48;
 // How the white channel looks on screen (warm white).

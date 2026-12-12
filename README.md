@@ -75,7 +75,8 @@ this repository.
 ## Patterns
 
 A pattern is a list of `[red, green, blue, white]` values from 0 to 255, repeated along the
-whole string. Warm white is the white channel only.
+whole string. Warm white is the white channel only; the app's cool white is `[255, 255, 255, 0]` and
+pure white `[255, 255, 255, 255]`.
 
 ```yaml
 action: gouly_lights.set_pattern
