@@ -60,17 +60,26 @@ Good to know:
   integration (ha-gouly, LocalTuya, Tuya local) before adding it here.
 - Give the controller a fixed IP address on your router so Home Assistant always finds it.
 
-## The Gouly app's preset library
+## The Gouly app's pattern library
 
-**Experimental, off by default.** Turn it on in the integration's **Configure** options. If
-`gouly_presets.json` (from `gouly-keys presets`, or installed by ha-gouly) and/or ha-gouly's
-`gouly_custom_presets.json` are in your config folder, their presets are translated at startup
-and show up under a **Pattern folder** dropdown. They're an approximation: these presets were
-made for Gouly Pro controllers, so each one uses its biggest zone. Pro effects 141-162 are this
-controller's own effects under other names (Pacman is Pixel Chase, IsoFade is Sync Fade, Ghost is
-Phantom, and so on) and map one to one; the WLED-style Pro effects are matched by name to the
-closest of the 24. The files are Gouly's content and aren't part of
-this repository.
+**Off by default.** Turn it on in the integration's **Configure** options; the patterns then show
+up under a **Pattern folder** dropdown, in the app's own folders (Christmas, Halloween, NHL, ...).
+
+The library comes from the Gouly Lighting app, so you supply it yourself; it's Gouly's content
+and isn't part of this repository:
+
+1. Get the app's APK (or the XAPK from an APK mirror, which contains the APK). Both are zip files.
+2. Inside the APK, find `assets/GOULY-DB_06.db`.
+3. Copy it into your Home Assistant config folder (next to `configuration.yaml`) and restart.
+
+These patterns play the way the app sends them: same effect, colours, speed, direction and
+background (checked against the app's own sends of its demo folder).
+
+Without that file, `gouly_presets.json` (the Gouly **Pro** library, from ha-gouly's
+`gouly-keys presets`) and ha-gouly's `gouly_custom_presets.json` are translated instead. That
+is only an approximation: Pro presets are zone-based scenes, so each one uses its biggest zone,
+Pro effects 141-162 map one to one onto this controller's effects, and the WLED-style Pro effects
+are matched by name to the closest of the 24.
 
 ## Patterns
 

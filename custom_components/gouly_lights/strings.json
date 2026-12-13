@@ -133,10 +133,10 @@
       "init": {
         "title": "Gouly Lights options",
         "data": {
-          "gouly_library": "Show the Gouly app preset library (experimental)"
+          "gouly_library": "Show the Gouly app's pattern library"
         },
         "data_description": {
-          "gouly_library": "Translates gouly_presets.json from your config folder. Many presets don't look right yet."
+          "gouly_library": "Reads GOULY-DB_06.db (from the Gouly app) in your config folder. Without it, gouly_presets.json from ha-gouly is translated instead (approximate)."
         }
       }
     }

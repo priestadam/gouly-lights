@@ -21,7 +21,7 @@ import json
 import logging
 from pathlib import Path
 
-from . import protocol
+from . import app_library, protocol
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -178,13 +178,18 @@ def preset_to_pattern(preset: dict, palettes: dict[str, list]) -> protocol.Patte
 
 
 def load(config_dir: str) -> dict[str, dict[str, protocol.Pattern]]:
-    """Folders of translated patterns from the Gouly files in the config folder, if any."""
+    """Folders of patterns from the Gouly files in the config folder, if any.
+
+    The app's own library for these controllers (GOULY-DB_*.db) is used when it's there; the
+    Gouly Pro library (gouly_presets.json) is translated only when it isn't.
+    """
     folders: dict[str, dict[str, protocol.Pattern]] = {}
     palettes: dict[str, list] = {}
 
+    app_db = app_library.find(config_dir)
     library_path = Path(config_dir) / PRESETS_FILE
     sources: list[tuple[str, list]] = []
-    if library_path.is_file():
+    if app_db is None and library_path.is_file():
         try:
             data = json.loads(library_path.read_text(encoding="utf-8"))
             palettes = data.get("palettes", {}) or {}
@@ -201,6 +206,11 @@ def load(config_dir: str) -> dict[str, dict[str, protocol.Pattern]]:
             sources.insert(0, (CUSTOM_FOLDER, custom))
         except (OSError, ValueError) as err:
             _LOGGER.warning("Couldn't read %s: %s", custom_path, err)
+
+    if app_db is not None:
+        app_folders = app_library.load(app_db)
+    else:
+        app_folders = {}
 
     for folder, presets in sources:
         if not isinstance(presets, list):
@@ -224,4 +234,6 @@ def load(config_dir: str) -> dict[str, dict[str, protocol.Pattern]]:
             out[name] = pattern
         if out:
             folders.setdefault(folder, {}).update(out)
+    for folder, patterns in app_folders.items():
+        folders.setdefault(folder, {}).update(patterns)
     return folders

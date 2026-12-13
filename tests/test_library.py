@@ -86,3 +86,65 @@ def test_effect_mapping():
     # Every Pro effect lands on a real classic effect.
     for pro in library_import._NAMES:
         assert effect(pro) in names
+
+
+def _app_db(path):
+    """A tiny GOULY-DB file in the app's schema, with rows copied from the app's Demo folder."""
+    import sqlite3
+    db = sqlite3.connect(path)
+    db.executescript("""
+    CREATE TABLE GOULY_DEFAULT_FOLDER (Folder_Id integer, FOLDER_NAME TEXT, FOLDER_ICON integer NOT NULL, SORT_ID INTEGER);
+    CREATE TABLE GOULY_DEFAULT_PATTERN (_id INTEGER, FOLDER_ID INTEGER NOT NULL, BUILDER_NAME TEXT,
+      BACKGROUND_RED INTEGER NOT NULL, BACKGROUND_GREEN INTEGER NOT NULL, BACKGROUND_BLUE INTEGER NOT NULL,
+      BACKGROUND_WHITE INTEGER NOT NULL, ANIMATION INTEGER NOT NULL, ANIMATION_SPEED INTEGER NOT NULL,
+      DIRECTION INTEGER NOT NULL, BRIGHTNESS INTEGER NOT NULL, WHITETYPE INTEGER NOT NULL, FAVS integer NOT NULL DEFAULT 0,
+      DOWNLOAD_ID text, BACKGROUND_BRIGHT integer NOT NULL DEFAULT 255, BACKGROUND_COLD_WHITE integer NOT NULL DEFAULT 0);
+    CREATE TABLE GOULY_DEFAULT_PATTERN_COLOR (ID INTEGER PRIMARY KEY AUTOINCREMENT, BUILDER_ID INTEGER NOT NULL,
+      RED INTEGER NOT NULL, GREEN INTEGER NOT NULL, BLUE INTEGER NOT NULL, WHITE INTEGER NOT NULL,
+      WHITETYPE INTEGER NOT NULL, BRIGHT integer NOT NULL DEFAULT 255, COLD_WHITE integer NOT NULL DEFAULT 0);
+    INSERT INTO GOULY_DEFAULT_FOLDER VALUES (40, 'Demo Patterns', 40, 11), (1, 'Architectural W', 1, 1);
+    INSERT INTO GOULY_DEFAULT_PATTERN VALUES
+      (851, 40, 'Chase'||char(0)||char(0), 0,0,0,0, 3, 170, 0, 255, 0, 0, NULL, 255, 0),
+      (865, 40, 'Glitch', 255,0,1,0, 17, 244, 0, 255, 0, 0, NULL, 255, 0),
+      (1153, 40, 'Roll', 0,0,0,0, 24, 8, 0, 255, 0, 0, NULL, 0, 0),
+      (1155, 40, 'Flame', 0,0,0,0, 26, 9, 2, 255, 0, 0, NULL, 0, 0),
+      (1200, 40, 'Fade', 0,0,0,0, 20, 5, 5, 255, 0, 0, NULL, 0, 0),
+      (1480, 1, '1 ON 1OFF', 0,0,0,0, 0, 5, 0, 0, 0, 0, NULL, 255, 0),
+      (9999, 77, 'Hidden', 0,0,0,0, 0, 5, 0, 0, 0, 0, NULL, 255, 0);
+    INSERT INTO GOULY_DEFAULT_PATTERN_COLOR (BUILDER_ID, RED, GREEN, BLUE, WHITE, WHITETYPE, BRIGHT) VALUES
+      (851,255,0,0,0,0,255),(851,0,255,0,0,0,255),(851,0,0,255,0,0,255),
+      (865,255,0,0,0,0,255),
+      (1153,255,0,0,0,0,255),(1153,0,0,255,0,0,255),(1153,238,236,225,0,0,255),(1153,255,255,58,0,0,255),(1153,255,0,0,0,0,255),
+      (1155,255,30,2,0,0,255),(1155,255,255,58,0,0,255),(1155,255,0,0,0,0,255),(1155,0,175,238,0,0,255),(1155,0,0,255,0,0,255),(1155,238,236,225,0,0,255),
+      (1200,255,0,0,0,0,255),(1200,0,255,0,0,0,87),
+      (1480,248,241,190,255,2,255),(1480,0,0,0,0,0,255),
+      (9999,255,0,0,0,0,255);
+    """)
+    db.commit()
+    db.close()
+
+
+# The same patterns as the app sent them (2026-12-11 captures).
+APP_SENDS = {
+    "Chase": "aaf6040600 00ff03 00000000 ff000000 00ff0000 0000ff00 a8",
+    "Glitch": "aaf6120900 00ff01 ff000100 ff000000 1e",
+    "Roll": "aaf6190800 00ff05 00000000 ff000000 0000ff00 eeece100 ffff3a00 ff000000 67",
+    "Flame": "aaf61b0900 02ff06 00000000 ff1e0200 ffff3a00 ff000000 00afee00 0000ff00 eeece100 08",
+}
+
+
+def test_app_library(tmp_path):
+    _app_db(tmp_path / "GOULY-DB_06.db")
+    # The Pro library is ignored when the app's own library is there.
+    (tmp_path / "gouly_presets.json").write_text(json.dumps(LIBRARY))
+    folders = library_import.load(str(tmp_path))
+    assert list(folders) == ["Architectural W", "Demo Patterns"]
+    demo = folders["Demo Patterns"]
+    for name, text in APP_SENDS.items():
+        assert demo[name].frames()[1] == bytes.fromhex(text.replace(" ", "")), name
+    # Sync Fade: direction is the on/off option's index (5 = 2 on 1 off); BRIGHT scales.
+    fade = demo["Fade"]
+    assert fade.effect == protocol.EFFECT_SYNC_FADE and fade.on_off == (2, 1)
+    assert fade.colours == ((255, 0, 0, 0), (0, 87, 0, 0))
+    # Warm white is the W channel only.
+    assert folders["Architectural W"]["1 ON 1OFF"].colours == ((0, 0, 0, 255), (0, 0, 0, 0))
